@@ -540,9 +540,7 @@ function renderFace(){
   SHAPES.forEach(shape=>{
     const meta = FACE_ZONES.find(z=>z.key===shape.key);
     const on = faceActive===shape.key ? ' is-on' : '';
-    // пока зона не выбрана — мягко пульсирует подсказка «нажми на пунктир»
-    const first = !faceActive ? ' is-first' : '';
-    markup += `<g class="zone-g${on}${first}" data-zone="${shape.key}" style="cursor:pointer">`;
+    markup += `<g class="zone-g${on}" data-zone="${shape.key}" style="cursor:pointer">`;
     shape.paths.forEach(d=>{
       markup += `<path class="zone-path" d="${d}"></path>`;
     });

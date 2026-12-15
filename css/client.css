@@ -485,10 +485,5 @@
   .up-empty { display:flex; align-items:center; gap:12px; }
   .up-empty::before { content:'🗓'; font-size:22px; opacity:.7; }
 
-  /* ---- Карта лица: пунктир зон виден сразу + пульс подсказки ---- */
-  .zone-path { stroke: rgba(110,130,153,.55); stroke-width: .45; stroke-dasharray: 1.4 1.1; stroke-linejoin: round; }
-  .zone-g.is-first .zone-path { animation: zonePulse 2.2s ease-in-out infinite; }
-  @keyframes zonePulse { 0%,100%{ opacity:.55; } 50%{ opacity:1; } }
-  .zone-g.is-on .zone-path { stroke: var(--steel); stroke-width:.7; stroke-dasharray:none; }
   .fhint { animation: fadeUp .25s ease both; }
 
