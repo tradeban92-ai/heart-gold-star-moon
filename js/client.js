@@ -20,10 +20,22 @@ function render(cat){
     const card=document.createElement('div'); card.className=s.special?'card card-special':'card';
     const multi=g.variants.length>1;
     const metaLine = multi ? s.duration : (s.drug ? `<span class="drug">${s.drug}</span> · ${s.duration}` : s.duration);
+    // Цена видна сразу в списке (раньше — только внутри «Подробнее»);
+    // для нескольких вариантов показываем «от» самой доступной цены.
+    let priceRow = '';
+    if (!s.special){
+      const prices = g.variants.map(v => v.price).filter(p => typeof p === 'number');
+      if (prices.length){
+        const minP = Math.min(...prices);
+        const label = multi ? 'от ' : '';
+        priceRow = `<div class="card-price-row">${label}${priceHTML(minP)}</div>`;
+      }
+    }
     card.innerHTML=`
       <div class="card-top"><h3 class="card-name">${s.name}</h3></div>
       <div class="card-meta">${metaLine}</div>
       <p class="card-desc">${s.desc}</p>
+      ${priceRow}
       <div class="card-btns"></div>`;
     const bwrap=card.querySelector('.card-btns');
     if(s.special){
@@ -400,6 +412,17 @@ function renderUpcoming(list){
   }
 }
 
+// Уровень → класс карты (металлический фон) + скелетон на время загрузки
+const LEVEL_CLASS = { 'Серебро':'lvl-silver', 'Золото':'lvl-gold', 'Платина':'lvl-platinum' };
+function paintLoyaltyLevel(level){
+  const card = document.getElementById('loyaltyCard'); if (!card) return;
+  card.classList.remove('lvl-silver','lvl-gold','lvl-platinum');
+  const cls = LEVEL_CLASS[level]; if (cls) card.classList.add(cls);
+}
+function setLoyaltyLoading(on){
+  const card = document.getElementById('loyaltyCard'); if (!card) return;
+  card.classList.toggle('is-loading', !!on);
+}
 async function loadLoyalty(manualPhone, force){
   const lv=document.getElementById('loyLevel'), nm=document.getElementById('loyName'),
     vs=document.getElementById('loyVisits'), dc=document.getElementById('loyDiscount'),
@@ -415,6 +438,7 @@ async function loadLoyalty(manualPhone, force){
     url=`${LOYALTY_API}?user_id=${tg.id}&init_data=${encodeURIComponent(INIT_DATA)}`;
   }
   lv.textContent='Загрузка…'; note.textContent='';
+  setLoyaltyLoading(true);
   try{
     let d;
     if (manualPhone) { d = await (await fetch(url, { cache:'no-store' })).json(); }
@@ -422,6 +446,8 @@ async function loadLoyalty(manualPhone, force){
     if (Array.isArray(d)) d = d[0] || {};
     if (d && d.ok === false) throw new Error('forbidden');
     const level=d.level||'Новый клиент'; const visits=d.totalVisits??0;
+    setLoyaltyLoading(false);
+    paintLoyaltyLevel(level);
     lv.textContent=level; nm.textContent=d.user_name||'';
     vs.textContent=`${visits} ${pluralVisit(visits)}`;
     fl.style.width=`${d.progressPercent??0}%`;
@@ -451,6 +477,7 @@ async function loadLoyalty(manualPhone, force){
     } else { hw.style.display='none'; note.textContent='Ждём вашего первого визита — тогда здесь появится история.'; }
   }catch(e){
     _loyaltyPromise = null;                                  // дадим шанс повторить при следующем заходе
+    setLoyaltyLoading(false);
     lv.textContent='Ошибка'; renderTiers('');
     const expired = _loyaltyForbidden || (e && String(e.message) === 'forbidden');
     note.textContent = expired
@@ -461,7 +488,9 @@ async function loadLoyalty(manualPhone, force){
 
 
 initChips(); initTabs(); try{initServiceSelect()}catch(e){}; try{initRequestForm()}catch(e){}; try{getMyLoyalty()}catch(e){}; try{loadLoyalty()}catch(e){}; try{prefillContacts()}catch(e){};
-if(window.Telegram && window.Telegram.WebApp){ const tg=window.Telegram.WebApp; tg.ready(); tg.expand(); }
+if(window.Telegram && window.Telegram.WebApp){ const tg=window.Telegram.WebApp; tg.ready(); tg.expand();
+  try{ if (tg.isVersionAtLeast && tg.isVersionAtLeast('6.1')){ tg.setHeaderColor && tg.setHeaderColor('#E8EDF1'); tg.setBackgroundColor && tg.setBackgroundColor('#E8EDF1'); } }catch(e){}
+}
 
 function initCare(){
   const grid=document.getElementById('careGrid');
@@ -511,7 +540,9 @@ function renderFace(){
   SHAPES.forEach(shape=>{
     const meta = FACE_ZONES.find(z=>z.key===shape.key);
     const on = faceActive===shape.key ? ' is-on' : '';
-    markup += `<g class="zone-g${on}" data-zone="${shape.key}" style="cursor:pointer">`;
+    // пока зона не выбрана — мягко пульсирует подсказка «нажми на пунктир»
+    const first = !faceActive ? ' is-first' : '';
+    markup += `<g class="zone-g${on}${first}" data-zone="${shape.key}" style="cursor:pointer">`;
     shape.paths.forEach(d=>{
       markup += `<path class="zone-path" d="${d}"></path>`;
     });

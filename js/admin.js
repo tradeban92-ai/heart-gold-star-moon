@@ -46,7 +46,7 @@ function chatBubblesHtml(list, onlyDialog){
 const tg = window.Telegram?.WebApp;
 const initData = tg?.initData || '';
 const tgUser = tg?.initDataUnsafe?.user || null;
-try{ tg?.ready(); tg?.expand(); }catch(e){}
+try{ tg?.ready(); tg?.expand(); if (tg?.isVersionAtLeast?.('6.1')){ tg.setHeaderColor?.('#E8EDF1'); tg.setBackgroundColor?.('#E8EDF1'); } }catch(e){}
 
 const MONTHS = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 const WEEK   = ['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'];
@@ -287,8 +287,10 @@ let BOOKINGS = [];
 const marks = {};      // row_number -> {came:true|false, services:[{service, price}]}
 
 function showState(title, text){
-  document.getElementById('stateBox').innerHTML = `<b>${title}</b>${text||''}`;
-  document.getElementById('stateBox').classList.remove('hidden');
+  const box = document.getElementById('stateBox');
+  box.innerHTML = `<b>${title}</b>${text||''}`;
+  box.classList.remove('hidden');
+  box.classList.toggle('is-loading', /Загружаю/.test(title));
 }
 
 async function load(){
@@ -332,7 +334,7 @@ function render(){
 
   const list = document.getElementById('list');
   if(!BOOKINGS.length){
-    list.innerHTML = '<div class="state" style="padding:24px 8px 8px"><b>Всё отмечено</b>Неотмеченных записей нет. Если кто-то приходил без записи — добавьте ниже.</div>';
+    list.innerHTML = '<div class="state all-done" style="padding:24px 8px 8px"><b>Всё отмечено</b>Неотмеченных записей нет. Если кто-то приходил без записи — добавьте ниже.</div>';
   } else {
     let html=''; let last='';
     BOOKINGS.forEach(b=>{
@@ -814,6 +816,7 @@ function cState(title, text){
   const s = document.getElementById('cState');
   s.innerHTML = `<b>${title}</b>${text || ''}`;
   s.classList.remove('hidden');
+  s.classList.toggle('is-loading', /Загружаю/.test(title));
   document.getElementById('cMain').classList.add('hidden');
 }
 
@@ -2110,7 +2113,8 @@ function openVisitEdit(v){
 
 function rState(title, text){
   const s = document.getElementById('rState'); s.innerHTML = `<b>${title}</b>${text||''}`;
-  s.classList.remove('hidden'); document.getElementById('rMain').classList.add('hidden');
+  s.classList.remove('hidden'); s.classList.toggle('is-loading', /Загружаю/.test(title));
+  document.getElementById('rMain').classList.add('hidden');
 }
 async function loadRevenue(){
   if (!tgUser){ rState('Откройте через бота','Раздел работает только внутри Telegram.'); return; }

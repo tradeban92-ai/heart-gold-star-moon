@@ -1,14 +1,15 @@
-<!-- admin-build 2026-12-15-2145 cache-and-bonus-fix -->
+<!-- admin-build 2026-12-15-2340 visual-upgrade -->
 <!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#E8EDF1">
 <title>Отметка визитов</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/admin.css?v=2026-12-15-2145">
+<link rel="stylesheet" href="css/admin.css?v=2026-12-15-2340">
 </head>
 <body>
 <header>
@@ -17,7 +18,7 @@
     <a class="as-client" href="index.html">Как видит клиент →</a>
   </div>
   <h1 id="pageTitle">Отметка визитов</h1>
-  <p class="ver">версия 2026-12-15-2145</p>
+  <p class="ver">версия 2026-12-15-2340</p>
 
 </header>
 
@@ -31,7 +32,7 @@
 <div id="tabVisits">
 <div class="toast" id="toast"></div>
 
-<div id="stateBox" class="state"><b>Загружаю…</b></div>
+<div id="stateBox" class="state is-loading"><b>Загружаю…</b></div>
 
 <div class="wrap hidden" id="main">
   <div id="list"></div>
@@ -48,7 +49,7 @@
 </div><!-- /tabVisits -->
 
 <div id="tabClients" class="hidden">
-  <div id="cState" class="state"><b>Загружаю…</b></div>
+  <div id="cState" class="state is-loading"><b>Загружаю…</b></div>
   <div id="cMain" class="wrap hidden">
     <p class="stale hidden" id="staleNote"></p>
     <button type="button" class="aud-trigger" id="audBtn">📣 Сделать рассылку</button>
@@ -75,7 +76,7 @@
 </div>
 
 <div id="tabRevenue" class="hidden">
-  <div id="rState" class="state"><b>Загружаю…</b></div>
+  <div id="rState" class="state is-loading"><b>Загружаю…</b></div>
   <div id="rMain" class="wrap hidden"></div>
 </div>
 
@@ -84,7 +85,7 @@
     <button type="button" class="seg-chip on" data-tgview="activity">Активити</button>
     <button type="button" class="seg-chip" data-tgview="users">Пользователи</button>
   </div>
-  <div id="chState" class="state"><b>Загружаю…</b></div>
+  <div id="chState" class="state is-loading"><b>Загружаю…</b></div>
   <div id="chMain" class="wrap hidden">
     <p class="cfound" id="chFound"></p>
     <div id="chList"></div>
@@ -93,8 +94,8 @@
 
 <div class="sheet-bg hidden" id="sheetBg"><div class="sheet" id="sheet"></div></div>
 
-<script src="js/config.js?v=2026-12-15-2145"></script>
-<script src="js/admin-data.js?v=2026-12-15-2145"></script>
-<script src="js/admin.js?v=2026-12-15-2145"></script>
+<script src="js/config.js?v=2026-12-15-2340"></script>
+<script src="js/admin-data.js?v=2026-12-15-2340"></script>
+<script src="js/admin.js?v=2026-12-15-2340"></script>
 </body>
 </html>

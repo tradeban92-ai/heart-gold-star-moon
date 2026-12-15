@@ -392,3 +392,103 @@
   .invite-note{font-size:12px;color:var(--muted);line-height:1.45;margin:6px 0 12px;}
   .invite-btn{width:100%;height:48px;border:none;border-radius:12px;background:#A5822F;color:#fff;
     font:700 15px 'Manrope',sans-serif;cursor:pointer;}
+
+  /* ======================= ВИЗУАЛЬНОЕ ОБНОВЛЕНИЕ ======================= */
+
+  /* Токены: настоящий золотой акцент + металлы уровней
+     (раньше --platinum использовалась, но не была объявлена) */
+  :root{
+    --gold:#B08D3C;
+    --platinum:#7E93AA;
+    --silver:#8C9AA9;
+    --ok-soft:#EAF2EC; --ok-ink:#2F5A3D;
+  }
+
+  /* ---- Тактильность: нажатие, фокус, ховер ---- */
+  .chip, .card-book, .btn-primary, .fopt-btn, .fdetail-book, .find-phone button,
+  .back, .fback, .more-link, .proc-btn, .invite-btn, .up-manage, .tab, .zchip {
+    transition: transform .12s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease, color .18s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .chip:active, .card-book:active, .btn-primary:active, .fopt-btn:active, .fdetail-book:active,
+  .find-phone button:active, .more-link:active, .proc-btn:active, .invite-btn:active, .up-manage:active,
+  .back:active, .fback:active, .zchip:active { transform: scale(.975); }
+  .tab:active { transform: scale(.95); }
+  .chip:focus-visible, .card-book:focus-visible, .btn-primary:focus-visible, .fopt-btn:focus-visible,
+  .fdetail-book:focus-visible, .find-phone button:focus-visible, .back:focus-visible, .fback:focus-visible,
+  .more-link:focus-visible, .proc-btn:focus-visible, .invite-btn:focus-visible, .up-manage:focus-visible,
+  .tab:focus-visible, .zchip:focus-visible, .field input:focus-visible, .field select:focus-visible {
+    outline: none; box-shadow: 0 0 0 3px rgba(176,141,60,.35);
+  }
+  .card-book:hover, .more-link:hover, .proc-btn:hover { border-color: var(--steel); }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--steel); box-shadow: 0 0 0 3px rgba(110,130,153,.18); }
+
+  /* ---- Мягкое появление карточек и страниц ---- */
+  @keyframes fadeUp { from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;} }
+  @keyframes pop { 0%{transform:scale(.92);} 60%{transform:scale(1.04);} 100%{transform:scale(1);} }
+  @keyframes shimmer { from{background-position:-160px 0;} to{background-position:220px 0;} }
+  .card, .history-item, .up-item, .tier, .block, .fdetail-card { animation: fadeUp .25s ease both; }
+  .page.active { animation: fadeUp .2s ease both; }
+
+  /* ---- Доступность: уважаем «уменьшить движение» ---- */
+  @media (prefers-reduced-motion: reduce){
+    *, *::before, *::after { animation-duration:.001ms !important; animation-iteration-count:1 !important; transition-duration:.001ms !important; }
+  }
+
+  /* ---- Скелетоны загрузки (карта лояльности, история, список) ---- */
+  .sk {
+    background: linear-gradient(90deg, rgba(255,255,255,.10) 0, rgba(255,255,255,.28) 40px, rgba(255,255,255,.10) 80px) no-repeat, rgba(255,255,255,.10);
+    background-size: 200px 100%;
+    animation: shimmer 1.2s linear infinite;
+    border-radius: 8px;
+  }
+  .loyalty-card.is-loading .loyalty-level,
+  .loyalty-card.is-loading .loyalty-sub,
+  .loyalty-card.is-loading .loyalty-badge,
+  .loyalty-card.is-loading .loyalty-progress { color: transparent !important; }
+  .loyalty-card.is-loading .loyalty-fill { width:100% !important;
+    background: linear-gradient(90deg, rgba(255,255,255,.10) 0, rgba(255,255,255,.35) 40px, rgba(255,255,255,.10) 80px) no-repeat !important;
+    background-size: 200px 100% !important; animation: shimmer 1.2s linear infinite; }
+  .sk-card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:8px; }
+  .sk-card .sk { background: linear-gradient(90deg,#E9EEF2 0,#F6F9FB 40px,#E9EEF2 80px) no-repeat, #EDF1F4; background-size:200px 100%; }
+  .sk-card .sk-line { height:14px; margin:8px 0; }
+
+  /* ---- Карта лояльности: цвет по уровню + аккуратный бейдж ---- */
+  .loyalty-card .loyalty-badge { display:inline-flex; align-items:center; gap:6px; animation: pop .35s ease both; }
+  .loyalty-card.lvl-silver   { background: linear-gradient(135deg, #6B7C90 0%, #5B6B80 100%) !important; }
+  .loyalty-card.lvl-gold     { background: linear-gradient(135deg, #967A39 0%, #7A6226 100%) !important; }
+  .loyalty-card.lvl-platinum { background: linear-gradient(135deg, #52708E 0%, #3F5873 100%) !important; }
+  .loyalty-card.lvl-gold::after, .loyalty-card.lvl-platinum::after {
+    background: radial-gradient(circle at 88% 12%, rgba(255,236,180,.22), transparent 55%) !important;
+  }
+  .loyalty-discount { display:inline-block; margin-top:14px; padding:6px 12px; border-radius:100px;
+    background: rgba(255,255,255,.16); }
+  .loyalty-discount:empty { display:none; }
+
+  /* ---- Уровни: текущий — с акцентом и цветной точкой ---- */
+  .tier { position:relative; }
+  .tier.current { box-shadow: inset 3px 0 0 var(--gold); }
+  .tier.current .tier-name { color: var(--gold); }
+  .tier-name::before { content:''; display:inline-block; width:9px; height:9px; border-radius:50%;
+    margin-right:8px; background: var(--silver); }
+  .tier:nth-child(1) .tier-name::before { background: var(--line); }
+  .tier:nth-child(3) .tier-name::before { background: var(--gold); }
+  .tier:nth-child(4) .tier-name::before { background: var(--platinum); }
+
+  /* ---- Цена в списке услуг (скидка видна сразу) ---- */
+  .card-price-row { display:flex; align-items:baseline; gap:8px; margin-top:8px; }
+  .card-price-row .p-old { font-size:15px; color:var(--muted); text-decoration:line-through; text-decoration-thickness:1.5px; }
+  .card-price-row .p-new { font-size:17px; font-weight:700; color:var(--ink); }
+  .card-price-row .p-note { display:none; }
+
+  /* ---- Пустые состояния: теплее и понятнее ---- */
+  .up-empty { display:flex; align-items:center; gap:12px; }
+  .up-empty::before { content:'🗓'; font-size:22px; opacity:.7; }
+
+  /* ---- Карта лица: пунктир зон виден сразу + пульс подсказки ---- */
+  .zone-path { stroke: rgba(110,130,153,.55); stroke-width: .45; stroke-dasharray: 1.4 1.1; stroke-linejoin: round; }
+  .zone-g.is-first .zone-path { animation: zonePulse 2.2s ease-in-out infinite; }
+  @keyframes zonePulse { 0%,100%{ opacity:.55; } 50%{ opacity:1; } }
+  .zone-g.is-on .zone-path { stroke: var(--steel); stroke-width:.7; stroke-dasharray:none; }
+  .fhint { animation: fadeUp .25s ease both; }
+

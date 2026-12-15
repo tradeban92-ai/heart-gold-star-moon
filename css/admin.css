@@ -396,3 +396,67 @@
   .rv-src b{flex:1;font-weight:600;}
   .rv-src i{font-style:normal;color:var(--muted);font-size:12.5px;}
   .rv-src span{font-weight:700;font-variant-numeric:tabular-nums;}
+
+  /* ======================= ВИЗУАЛЬНОЕ ОБНОВЛЕНИЕ ======================= */
+
+  /* ---- Липкие вкладки: всегда видны при прокрутке длинного списка ---- */
+  .tabs{ position:sticky; top:0; z-index:20; backdrop-filter: blur(10px);
+         background: rgba(220,227,233,.92); }
+  .tabs button{ transition: background .18s ease, box-shadow .18s ease, color .18s ease, transform .12s ease; }
+  .tabs button:active{ transform: scale(.96); }
+  .tabs button:focus-visible{ outline:none; box-shadow: 0 0 0 3px rgba(110,130,153,.35); }
+
+  /* ---- Тактильность и фокус ---- */
+  button, a, select, input{ -webkit-tap-highlight-color: transparent; }
+  .seg button, .add, .save, .aud-trigger, .seg-chip, .filter-pill, .act-btn, .bc-actions button,
+  .cl-row, .chat-row, .aud-row, .rv-cat, .rv-visit, .sh-actions button, .sh-actions a, .sh-x, .cal-day,
+  .rv-nav button, .cal-nav button, .danger-btn, .mail-btn, .sum-card, .wa-btn{
+    transition: transform .12s ease, background .16s ease, border-color .16s ease, box-shadow .16s ease, color .16s ease;
+  }
+  .seg button:active, .add:active, .save:active, .aud-trigger:active, .seg-chip:active, .filter-pill:active,
+  .act-btn:active, .bc-actions button:active, .cl-row:active, .chat-row:active, .aud-row:active, .rv-cat:active,
+  .rv-visit:active, .sh-actions button:active, .sh-x:active, .cal-day:active, .rv-nav button:active,
+  .cal-nav button:active, .danger-btn:active, .mail-btn:active, .sum-card:active{ transform: scale(.975); }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible{
+    outline:none; box-shadow: 0 0 0 3px rgba(110,130,153,.35);
+  }
+  .cl-row:hover, .chat-row:hover, .aud-row:hover, .sum-card:hover{ border-color: var(--steel); }
+  .card:hover{ border-color:#D0D9E0; }
+
+  /* ---- Мягкое появление ---- */
+  @keyframes afUp{ from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;} }
+  @keyframes shIn{ from{transform:translateY(24px); opacity:.4;} to{transform:translateY(0); opacity:1;} }
+  @keyframes fader{ from{opacity:0;} to{opacity:1;} }
+  @keyframes spinnerspin{ to{ transform: rotate(360deg); } }
+  #tabVisits > *, #tabClients > *, #tabRevenue > *, #tabChats > *{ animation: afUp .22s ease both; }
+  .card, .cl-row, .chat-row, .sum-card, .rv-visit{ animation: afUp .22s ease both; }
+  .sheet-bg{ animation: fader .18s ease both; }
+  .sheet{ animation: shIn .24s cubic-bezier(.2,.7,.2,1) both; }
+
+  /* ---- Индикатор загрузки в состояниях (класс добавляет JS только для «Загружаю…») ---- */
+  .state.is-loading::before{
+    content:''; display:block; width:22px; height:22px; margin:0 auto 10px;
+    border-radius:50%; border:2.5px solid var(--line); border-top-color: var(--steel-dk);
+    animation: spinnerspin .8s linear infinite;
+  }
+
+  /* ---- Скелетоны для «Клиентов» / «Сегодня» ---- */
+  .sk-card{ background:#fff; border:1px solid var(--line-soft); border-radius:14px; padding:16px; margin-bottom:8px; }
+  .sk-line{ height:14px; margin:8px 0; border-radius:8px;
+    background: linear-gradient(90deg,#E4EAEF 0,#F4F8FA 40px,#E4EAEF 80px) no-repeat #EDF1F4; background-size:200px 100%;
+    animation: skShimmer 1.2s linear infinite; }
+  .sk-line.short{ width:45%; }
+  @keyframes skShimmer{ from{ background-position:-160px 0; } to{ background-position:220px 0; } }
+
+  /* ---- Тост: лёгкая анимация ---- */
+  .toast.ok, .toast.bad{ animation: afUp .2s ease both; }
+
+  /* ---- «Всё отмечено» — дружелюбнее ---- */
+  .state.all-done::before{ content:'✅'; display:block; font-size:30px; width:auto; height:auto; border:none;
+    animation:none; margin-bottom:6px; }
+
+  /* ---- Уважаем «уменьшить движение» ---- */
+  @media (prefers-reduced-motion: reduce){
+    *, *::before, *::after{ animation-duration:.001ms !important; animation-iteration-count:1 !important; transition-duration:.001ms !important; }
+  }
+
