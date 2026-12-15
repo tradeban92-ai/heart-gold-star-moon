@@ -255,12 +255,6 @@
   .subchips{padding-top:0;padding-bottom:10px;}
   .subchips .chip{font-size:12.5px;padding:7px 13px;}
 
-  .facewrap{position:relative;width:100%;max-width:520px;margin:0 auto;}
-  .facewrap img{width:100%;display:block;}
-  .facewrap svg{position:absolute;inset:0;width:100%;height:100%;}
-  .fzone{fill:rgba(74,90,110,0);stroke:transparent;stroke-width:2;cursor:pointer;transition:fill .2s,stroke .2s;}
-  .fzone:hover{fill:rgba(74,90,110,0.2);stroke:var(--gold);}
-  .fzone.active{fill:rgba(74,90,110,0.3);stroke:var(--gold);}
   .fhint{text-align:center;font-size:12px;color:var(--muted);padding:10px 24px 0;}
   .fpanel{display:none;margin:12px 18px 0;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;}
   .fpanel-title{font-family:'Cormorant Garamond',serif;font-size:20px;color:var(--steel-dk);margin:0 0 12px;}
@@ -278,8 +272,6 @@
   .fdetail-book{display:block;width:100%;padding:15px;border:none;border-radius:12px;background:var(--steel-dk);color:#fff;font-weight:700;font-size:15px;text-align:center;text-decoration:none;}
 
   .tab{font-weight:700;font-size:11.5px;color:rgba(58,50,38,0.5);}
-  .tab.active{color:var(--gold);}
-  .tab-svg{width:23px;height:23px;stroke-width:2;}
   .tabbar{box-shadow:0 -2px 12px rgba(90,110,130,0.08);}
 
   .cat-dropdown{padding:0 20px 8px;display:none;}
@@ -290,25 +282,9 @@
   .vbtn{margin-top:0 !important;text-align:center;}
   .card-btns{margin-top:12px;}
 
-  .tab.active { color: var(--steel-dk) !important; }
   .fmap-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 18px 0;}
   .fmap-toolbar .fhint{padding:0;text-align:left;flex:1;}
-  .fview-btn{flex:none;height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--steel-dk);font-family:'Manrope',sans-serif;font-size:12px;font-weight:700;cursor:pointer;}
-  .face-stage{margin:10px 18px 0;border-radius:18px;overflow:hidden;background:#F2F5F8;border:1px solid var(--line);}
-  .facewrap{position:relative;width:100%;max-width:520px;margin:0 auto;}
-  .facewrap img{width:100%;display:block;}
-  .facewrap svg{position:absolute;inset:0;width:100%;height:100%;}
-  .zone-path{fill:rgba(91,115,144,0.28);stroke:#5B7390;stroke-width:0.55;stroke-dasharray:1.4 1.1;stroke-linejoin:round;cursor:pointer;transition:fill .18s,stroke-width .18s,opacity .18s;}
-  .zone-path.is-dim{opacity:.28;}
-  .zone-path.is-active,.zone-path.is-hover{fill:rgba(74,90,110,0.46);stroke-dasharray:none;stroke-width:.85;opacity:1;}
-  .zone-chips{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:12px 18px 8px;}
-  .zchip{min-height:44px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--steel-dk);font-family:'Manrope',sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 4px;}
-  .zchip b{font-size:11px;line-height:1;}
-  .zchip span{font-size:11px;font-weight:700;line-height:1.15;margin-top:2px;}
-  .zchip.on{background:var(--steel-dk);border-color:var(--steel-dk);color:#fff;}
-  .fempty{margin:8px 18px 16px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;}
-  .fempty h3{font-family:'Cormorant Garamond',serif;font-size:20px;color:var(--steel-dk);margin:0 0 6px;}
-  .fempty p{font-size:13px;color:var(--muted);margin:0;line-height:1.45;}
+  .fview-btn{display:none !important;}
 
   .hero-row{display:flex;align-items:flex-start;gap:16px;}
   .hero-row .hero-copy{flex:1;min-width:0;}
@@ -325,11 +301,9 @@
   .zone-path{fill:transparent;stroke:transparent;pointer-events:none;transition:fill .15s,stroke .15s;}
   .zone-g:hover .zone-path,.zone-g.is-on .zone-path{fill:rgba(74,163,212,0.42);stroke:rgba(74,163,212,0.8);stroke-width:0.35;}
   .zone-hit{fill:transparent;stroke:transparent;stroke-width:2;cursor:pointer;}
-  .fview-btn{display:none !important;}
   .fempty{margin:8px 18px 16px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;}
   .fempty h3{font-family:'Cormorant Garamond',serif;font-size:20px;color:var(--steel-dk);margin:0 0 6px;}
   .fempty p{font-size:13px;color:var(--muted);margin:0;line-height:1.45;}
-  .tab.active{color:var(--steel-dk)!important;}
   .tab-ico{display:flex;width:32px;height:32px;align-items:center;justify-content:center;border-radius:999px;}
   .tab.active .tab-ico{background:var(--steel-dk);color:#fff;}
   .tab-svg{width:18px;height:18px;}
@@ -373,7 +347,6 @@
   .loyalty-discount{color:#fff !important;}
   .loyalty-bar{background:rgba(255,255,255,0.15) !important;}
   .loyalty-fill{background:#fff !important;}
-  .fzone:hover, .fzone.active{fill:rgba(74,90,110,0.22); stroke:var(--steel);}
   .tab.active{color:var(--steel-dk) !important;}
 
   /* Второстепенная кнопка: светлая, с контуром. !important нужен,

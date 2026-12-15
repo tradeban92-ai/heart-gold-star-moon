@@ -123,7 +123,10 @@ function initChips(){
   render('consultation');
 }
 
+let PREV_PAGE = null;      // откуда пришли — чтобы «← Назад» вернул туда, а не всегда в «Ещё»
 function goPage(id){
+  const cur = document.querySelector('.page.active');
+  if (cur && cur.id && cur.id !== id) PREV_PAGE = cur.id;
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   const page=document.getElementById(id);
   if(page) page.classList.add('active');
@@ -132,7 +135,20 @@ function goPage(id){
     t.classList.toggle('active', t.dataset.page===id || moreOn);
   });
   window.scrollTo(0,0);
+  // Карта лояльности могла устареть (админ только что отметил визит) —
+  // тихо перечитываем при заходе на страницу, не чаще раза в минуту.
+  if (id === 'page-loyalty') refreshLoyaltyIfStale();
 }
+// Обновление карты: не чаще раза в 60 с, подпись Telegram живёт 24 ч
+function refreshLoyaltyIfStale(){
+  if (!_loyaltyAt) return;                                  // ещё ни разу не грузили — loadLoyalty сам сходит
+  if (Date.now() - _loyaltyAt < 60000) return;
+  loadLoyalty(undefined, true).catch(()=>{});
+}
+document.addEventListener('visibilitychange', () => {
+  // Вернулись в приложение (из чата/из другого места) — обновляем устаревшую карту
+  if (document.visibilityState === 'visible') refreshLoyaltyIfStale();
+});
 function initTabs(){
   document.querySelectorAll('.tab').forEach(tab=>{
     tab.onclick=()=>goPage(tab.dataset.page);
@@ -141,7 +157,13 @@ function initTabs(){
     b.onclick=()=>goPage(b.getAttribute('data-go'));
   });
   document.querySelectorAll('[data-back]').forEach(b=>{
-    b.onclick=()=>goPage(b.getAttribute('data-back'));
+    b.onclick=()=>{
+      const fallback = b.getAttribute('data-back');
+      // На карту лояльности можно попасть и из «Записи» (кнопка «Мои визиты и скидка»).
+      // Возвращаем туда, откуда пришли, а если не знаем — в «Ещё».
+      const back = (PREV_PAGE === 'page-booking' || PREV_PAGE === 'page-more') ? PREV_PAGE : fallback;
+      goPage(back);
+    };
   });
 }
 
@@ -190,24 +212,33 @@ function track(event, label){
   }catch(e){}
 }
 function initRequestForm(){
+  let sending = false;
   document.getElementById('rtSubmit').onclick=async ()=>{
+    if (sending) return;
     const name=document.getElementById('rtName').value.trim();
     const phone=document.getElementById('rtPhone').value.trim();
     const service=document.getElementById('rtService').value;
     const when=document.getElementById('rtWhen').value.trim();
     const comment='';
     const st=document.getElementById('rtStatus');
+    const digits = phone.replace(/\D/g,'');
     if(!name || !phone){ st.textContent='Пожалуйста, укажите имя и телефон.'; return; }
+    if(digits.length < 10){ st.textContent='Проверьте номер телефона — нужно не меньше 10 цифр.'; return; }
+    sending = true;
+    const btn = document.getElementById('rtSubmit'); if (btn) btn.disabled = true;
     st.textContent='Отправляем…';
     const tg=window.Telegram?.WebApp?.initDataUnsafe?.user;
     try{
-      await fetch(PREFERRED_TIME_API,{method:'POST',headers:{'Content-Type':'application/json'},
+      const res = await fetch(PREFERRED_TIME_API,{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({ init_data:INIT_DATA, user_id:tg?.id||'', user_name:name, username:tg?.username||'',
           phone, service, desired_time:when, comment })});
+      let d = null; try { const raw = await res.json(); d = Array.isArray(raw) ? (raw[0]||{}) : raw; } catch(e){}
+      if (!res.ok || (d && d.ok === false)) throw new Error('send_failed');
       st.textContent='✅ Спасибо! Екатерина свяжется с вами и подберёт время.';
       track('request_sent', service || '');
       document.getElementById('rtWhen').value=''; 
     }catch(e){ st.textContent='Не удалось отправить. Попробуйте ещё раз.'; }
+    finally { sending = false; if (btn) btn.disabled = false; }
   };
 }
 
@@ -223,20 +254,27 @@ const LOYALTY_API=API + '/loyalty-status';
 const DISCOUNT_BY_LEVEL = { 'Серебро':3, 'Золото':5, 'Платина':7 };
 let MY_DISCOUNT = 0, MY_LEVEL = '';
 let _loyaltyPromise = null;
-function getMyLoyalty(){
-  if (_loyaltyPromise) return _loyaltyPromise;
+let _loyaltyAt = 0;                 // когда карту успешно загружали (для обновления по времени)
+let _loyaltyForbidden = false;      // сервер ответил «forbidden» (подпись просрочена)
+function getMyLoyalty(force){
+  if (_loyaltyPromise && !force) return _loyaltyPromise;
   const u = window.Telegram?.WebApp?.initDataUnsafe?.user;
   if (!u?.id) return (_loyaltyPromise = Promise.resolve(null));
-  _loyaltyPromise = fetch(`${LOYALTY_API}?user_id=${u.id}&init_data=${encodeURIComponent(INIT_DATA)}`)
+  _loyaltyPromise = fetch(`${LOYALTY_API}?user_id=${u.id}&init_data=${encodeURIComponent(INIT_DATA)}`, { cache: 'no-store' })
     .then(r => r.json())
     .then(raw => {
       const d = Array.isArray(raw) ? (raw[0] || {}) : (raw || {});
+      // Сервер мог отказать (подпись просрочена/не из приложения): не кешируем
+      // такой ответ, чтобы был повторный шанс при следующем открытии карты.
+      if (!d || d.ok === false) { _loyaltyPromise = null; _loyaltyForbidden = true; return null; }
+      _loyaltyForbidden = false;
       MY_LEVEL = d.level || '';
       MY_DISCOUNT = DISCOUNT_BY_LEVEL[MY_LEVEL] || 0;
+      _loyaltyAt = Date.now();
       refreshPrices();
       return d;
     })
-    .catch(() => null);
+    .catch(() => { _loyaltyPromise = null; return null; });
   return _loyaltyPromise;
 }
 // Округляем вниз до 10 ₽ — в пользу клиента
@@ -362,7 +400,7 @@ function renderUpcoming(list){
   }
 }
 
-async function loadLoyalty(manualPhone){
+async function loadLoyalty(manualPhone, force){
   const lv=document.getElementById('loyLevel'), nm=document.getElementById('loyName'),
     vs=document.getElementById('loyVisits'), dc=document.getElementById('loyDiscount'),
     pr=document.getElementById('loyProgress'), fl=document.getElementById('loyFill'),
@@ -379,8 +417,10 @@ async function loadLoyalty(manualPhone){
   lv.textContent='Загрузка…'; note.textContent='';
   try{
     let d;
-    if (manualPhone) { d = await (await fetch(url)).json(); }
-    else { d = await getMyLoyalty(); if (!d) throw new Error('no data'); }
+    if (manualPhone) { d = await (await fetch(url, { cache:'no-store' })).json(); }
+    else { d = await getMyLoyalty(force); if (!d) throw new Error('no data'); }
+    if (Array.isArray(d)) d = d[0] || {};
+    if (d && d.ok === false) throw new Error('forbidden');
     const level=d.level||'Новый клиент'; const visits=d.totalVisits??0;
     lv.textContent=level; nm.textContent=d.user_name||'';
     vs.textContent=`${visits} ${pluralVisit(visits)}`;
@@ -409,7 +449,14 @@ async function loadLoyalty(manualPhone){
       });
       note.textContent='';
     } else { hw.style.display='none'; note.textContent='Ждём вашего первого визита — тогда здесь появится история.'; }
-  }catch(e){ lv.textContent='Ошибка'; note.textContent='Не удалось загрузить карту. Попробуйте позже.'; renderTiers(''); }
+  }catch(e){
+    _loyaltyPromise = null;                                  // дадим шанс повторить при следующем заходе
+    lv.textContent='Ошибка'; renderTiers('');
+    const expired = _loyaltyForbidden || (e && String(e.message) === 'forbidden');
+    note.textContent = expired
+      ? 'Сессия Telegram устарела. Закройте и снова откройте приложение через бота.'
+      : 'Не удалось загрузить карту. Попробуйте позже.';
+  }
 }
 
 

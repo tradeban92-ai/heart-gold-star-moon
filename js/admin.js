@@ -1,11 +1,12 @@
 // Переписка — из вашей таблицы через n8n, по одному клиенту за раз
 const _chatCache = {};
+function resetChatCache(){ Object.keys(_chatCache).forEach(k => delete _chatCache[k]); }
 async function loadChat(clientId){
   const id = String(clientId || '');
   if (!id) return [];
   if (_chatCache[id]) return _chatCache[id];
   try{
-    const r = await fetch(`${API}/admin-messages?client_id=${encodeURIComponent(id)}&init_data=${encodeURIComponent(initData)}&user_id=${tgUser?.id}`);
+    const r = await fetch(`${API}/admin-messages?client_id=${encodeURIComponent(id)}&init_data=${encodeURIComponent(initData)}&user_id=${tgUser?.id}`, { cache:'no-store' });
     const raw = await r.json(); const d = Array.isArray(raw) ? raw[0] : raw;
     if (!d || d.ok === false) return null;
     _chatCache[id] = d.messages || [];
@@ -295,7 +296,7 @@ async function load(){
   let r, txt;
   try{
     const url = `${API}/admin-pending?init_data=${encodeURIComponent(initData)}&user_id=${tgUser.id}`;
-    r = await fetch(url);
+    r = await fetch(url, { cache:'no-store' });
     txt = await r.text();
   }catch(e){
     // Сюда попадаем, если сервер не ответил вовсе или браузер заблокировал
@@ -554,12 +555,21 @@ document.getElementById('saveBtn').onclick = async ()=>{
 
     // Бонусы: начисляем пригласившей, списываем у того, кто пришёл
     const acts = readBonusActions();
-    acts.accrue.forEach(a => postReferral({ kind:'начисление', ...a }));
-    acts.spend.forEach(s  => postReferral({ kind:'списание', phone:s.phone, amount:s.amount, note:'визит' }));
-    if (acts.accrue.length || acts.spend.length)
-      toast('ok', '✅ Сохранено. ' + [
-        acts.accrue.length ? `Бонус начислен за ${acts.accrue.length} ${plural(acts.accrue.length,'подругу','подруг','подруг')}` : '',
-        acts.spend.length ? `Бонус списан` : ''].filter(Boolean).join(' · '));
+    const refJobs = [
+      ...acts.accrue.map(a => postReferral({ kind:'начисление', ...a })),
+      ...acts.spend.map(s  => postReferral({ kind:'списание', phone:s.phone, amount:s.amount, note:'визит' })),
+    ];
+    if (refJobs.length){
+      const refRes = await Promise.all(refJobs);
+      const refFails = refRes.filter(x => !x).length;
+      if (refFails){
+        toast('bad', `⚠️ Бонусы за подругу не начислились (${refFails} ${plural(refFails,'операция','операции','операций')}). Проверьте, что воркфлоу «Рефералы» включён в n8n.`);
+      } else {
+        toast('ok', '✅ Сохранено. ' + [
+          acts.accrue.length ? `Бонус начислен за ${acts.accrue.length} ${plural(acts.accrue.length,'подругу','подруг','подруг')}` : '',
+          acts.spend.length ? `Бонус списан` : ''].filter(Boolean).join(' · '));
+      }
+    }
 
     // Памятки клиентам — тем, кто пришёл. Отдельный запрос: если он
     // не пройдёт, отметки всё равно уже сохранены.
@@ -816,7 +826,7 @@ async function clientsRequest(){
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 180000);
   try{
-    const r = await fetch(`${API}/admin-clients?init_data=${encodeURIComponent(initData)}&user_id=${tgUser.id}`, { signal: ctl.signal });
+    const r = await fetch(`${API}/admin-clients?init_data=${encodeURIComponent(initData)}&user_id=${tgUser.id}`, { signal: ctl.signal, cache: 'no-store' });
     const raw = await r.json();
     CLIENTS_MS = performance.now() - t0;
     return Array.isArray(raw) ? raw[0] : raw;
@@ -965,7 +975,7 @@ async function loadClients(){
   cState('Загружаю…');
   let r, txt;
   try{
-    r = await fetch(`${API}/admin-clients?init_data=${encodeURIComponent(initData)}&user_id=${tgUser.id}`);
+    r = await fetch(`${API}/admin-clients?init_data=${encodeURIComponent(initData)}&user_id=${tgUser.id}`, { cache: 'no-store' });
     txt = await r.text();
   }catch(e){
     cState('Нет связи с сервисом','Скорее всего, воркфлоу <b style="display:inline;font:inherit;color:inherit">Admin Clients API</b> в n8n выключен или упал с ошибкой.');
@@ -1696,6 +1706,7 @@ function openComposer(only, title, initialText, aud){
     sentNow.add(c.key);
     c.last_broadcast = { ts: new Date().toISOString(), channel, segment: logSeg, text: msg.slice(0, 200) };
     const bb = row && row.querySelector('.rc-badge-box'); if (bb) bb.innerHTML = badgeOf(c);
+    resetChatCache();   // в переписке появилось новое сообщение — кеш чатов устарел
     logBroadcast([{ phone:c.phone, channel, segment:logSeg, text:msg.slice(0, 200) }]);
   }
 
@@ -1805,7 +1816,7 @@ let PRICES = null;                       // { название: {old, new, cost}
 let _pricesPromise = null;
 function fetchPrices(force){
   if (_pricesPromise && !force) return _pricesPromise;
-  _pricesPromise = fetch(`${API}/admin-prices`)
+  _pricesPromise = fetch(`${API}/admin-prices?init_data=${encodeURIComponent(initData)}&user_id=${tgUser?.id || ''}`, { cache: 'no-store' })
     .then(r => r.json())
     .then(raw => {
       const d = Array.isArray(raw) ? raw[0] : raw;
