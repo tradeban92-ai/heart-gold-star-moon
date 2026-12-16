@@ -1269,7 +1269,7 @@ function openClient(key, opts){
     </div>`;
   }
 
-  if (c.user_row){
+  if (c.user_row || c.phone){
     html += `<div class="bc-actions" style="grid-template-columns:1fr;margin-top:8px">
       <button type="button" id="murmBtn">${c.murmansk ? 'Убрать пометку «Мурманск»' : 'Отметить «Мурманск»'}</button></div>`;
   }
@@ -1374,7 +1374,8 @@ function openClient(key, opts){
       const was = mb.textContent; mb.disabled = true; mb.textContent = 'Сохраняю…';
       try{
         const r = await fetch(`${API}/admin-murmansk-save`, { method:'POST', headers:{'Content-Type':'application/json'},
-          body: JSON.stringify({ init_data:initData, user_id:tgUser?.id, row_number:c.user_row, murmansk: !c.murmansk }) });
+          body: JSON.stringify({ init_data:initData, user_id:tgUser?.id, row_number:c.user_row || 0,
+            phone: String(c.phone || '').replace(/\D/g, ''), murmansk: !c.murmansk }) });
         const d = await r.json();
         if (!d || d.ok === false) throw new Error();
         CLIENTS = null; _clientsPromise = null;
