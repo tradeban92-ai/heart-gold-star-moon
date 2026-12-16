@@ -79,10 +79,23 @@ function dayTitle(s){
 function fmtPhone(p){ p=String(p||''); return p.length===11?`+${p[0]} ${p.slice(1,4)} ${p.slice(4,7)}-${p.slice(7,9)}-${p.slice(9)}`:p; }
 function esc(s){ return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
+// Список процедур для выпадающего списка.
+// Источник — прайс из Supabase (PRICES, приходит из /admin-prices), а если он ещё не загружен —
+// статичный список SERVICES из admin-data.js (фолбэк).
+function servicesList(){
+  try {
+    if (typeof PRICES !== 'undefined' && PRICES){
+      const arr = Object.keys(PRICES).map(l => ({ l, d: PRICES[l].d, p: PRICES[l].new ?? PRICES[l].old }));
+      if (arr.length) return arr;
+    }
+  } catch(e){}
+  return SERVICES;
+}
 // Выпадающий список процедур: подходящие по длительности — наверху
 function serviceSelect(duration, preset){
-  const match = duration ? SERVICES.filter(s=>s.d===duration) : [];
-  const rest  = SERVICES.filter(s=>!match.includes(s));
+  const list = servicesList();
+  const match = duration ? list.filter(s=>s.d===duration) : [];
+  const rest  = list.filter(s=>!match.includes(s));
   const opt = s => `<option${preset && s.l===preset ? ' selected' : ''}>${esc(s.l)}</option>`;
   let h = '<option value="">Выберите процедуру</option>';
   if(match.length){
