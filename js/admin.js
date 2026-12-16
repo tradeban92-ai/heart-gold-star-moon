@@ -1269,6 +1269,11 @@ function openClient(key, opts){
     </div>`;
   }
 
+  if (c.user_row){
+    html += `<div class="bc-actions" style="grid-template-columns:1fr;margin-top:8px">
+      <button type="button" id="murmBtn">${c.murmansk ? 'Убрать пометку «Мурманск»' : 'Отметить «Мурманск»'}</button></div>`;
+  }
+
   if (c.upcoming.length){
     html += `<div class="sh-block"><h4>Предстоящие записи</h4>` +
       c.upcoming.map((u, i) => {
@@ -1359,6 +1364,26 @@ function openClient(key, opts){
         sb.disabled = false; sb.textContent = was;
         sheet.querySelector('#noteBlock').insertAdjacentHTML('beforeend',
           '<p class="bc-res bad">Не удалось сохранить. Проверьте, что воркфлоу Admin Note Save включён.</p>');
+      }
+    };
+  })();
+  (() => {
+    const mb = sheet.querySelector('#murmBtn');
+    if (!mb) return;
+    mb.onclick = async () => {
+      const was = mb.textContent; mb.disabled = true; mb.textContent = 'Сохраняю…';
+      try{
+        const r = await fetch(`${API}/admin-murmansk-save`, { method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ init_data:initData, user_id:tgUser?.id, row_number:c.user_row, murmansk: !c.murmansk }) });
+        const d = await r.json();
+        if (!d || d.ok === false) throw new Error();
+        CLIENTS = null; _clientsPromise = null;
+        await fetchClientsData();
+        openClient(key, opts);
+        try{ tg?.HapticFeedback?.notificationOccurred('success'); }catch(e){}
+      }catch(e){
+        mb.disabled = false; mb.textContent = was;
+        alert('Не удалось сохранить отметку «Мурманск»');
       }
     };
   })();
@@ -1480,16 +1505,35 @@ async function loadChats(){
 }
 function renderChats(){
   if (TG_VIEW === 'activity'){
-    // Кто что-то нажимал в приложении (клики, записи, визиты) — сверху самые свежие
+    // Кто нажимал кнопки в приложении (клики, заявки, ссылки) — для вовлечения в запись.
+    // Сверху те, кто нажимал, но так и не записался и не пришёл.
+    const actDate = c => String((c.activity[0] && c.activity[0].ts) || '').slice(0,10);
+    const isBooked = c => !!((c.upcoming && c.upcoming.length) || (c.last_visit && c.last_visit >= actDate(c)));
+
     const list = CLIENTS.filter(c => c.activity && c.activity.length)
       .slice()
-      .sort((a,b) => String(b.activity[0].ts || '').localeCompare(String(a.activity[0].ts || '')));
+      .sort((a,b) => {
+        const ab = isBooked(a) ? 1 : 0, bb = isBooked(b) ? 1 : 0;
+        if (ab !== bb) return ab - bb;                 // сначала «не записался»
+        return String(b.activity[0].ts || '').localeCompare(String(a.activity[0].ts || ''));
+      });
+    const notBooked = list.filter(c => !isBooked(c)).length;
 
     document.getElementById('chFound').textContent =
-      `${list.length} ${plural(list.length,'пользователь','пользователя','пользователей')}`;
+      `${list.length} ${plural(list.length,'пользователь','пользователя','пользователей')} · без записи: ${notBooked}`;
 
     const box = document.getElementById('chList');
     if (!list.length){ box.innerHTML = '<div class="state" style="padding:24px 8px"><b>Пока пусто</b>Никто ещё не нажимал кнопки в приложении.</div>'; return; }
+
+    const chip = c => {
+      if (c.upcoming && c.upcoming.length){
+        const u = c.upcoming[0];
+        return `<span class="tag ok">записана: ${esc(fmtIso(u.date))}${u.time ? ' ' + esc(u.time) : ''}</span>`;
+      }
+      if (c.last_visit && c.last_visit >= actDate(c))
+        return `<span class="tag">была на визите ${esc(fmtIso(c.last_visit))}</span>`;
+      return '<span class="tag warn">не записался</span>';
+    };
 
     box.innerHTML = list.map(c => `
       <button type="button" class="chat-row" data-k="${esc(c.key)}">
@@ -1498,37 +1542,23 @@ function renderChats(){
           <div class="top"><span class="nm">${esc(c.tg_name || shownName(c))}</span>
             <span class="when">${esc(timeAgo(c.activity[0].ts))}</span></div>
           <div class="prev">${esc(c.activity[0].text)}</div>
+          <div style="margin-top:4px">${chip(c)}</div>
         </div>
       </button>`).join('');
     box.querySelectorAll('.chat-row').forEach(b => b.onclick = () => openClient(b.dataset.k));
     return;
   }
   if (TG_VIEW === 'users'){
-    // Все, кто зарегистрирован в боте — сверху последние подписавшиеся
-    const list = CLIENTS.filter(c => c.can_message && !c.archived)
-      .slice()
-      .sort((a,b) => String(b.first_seen || '').localeCompare(String(a.first_seen || '')));
-
-    document.getElementById('chFound').textContent =
-      `${list.length} ${plural(list.length,'пользователь','пользователя','пользователей')}`;
-
+    // Только общее число пользователей бота — список не показываем
+    const list = CLIENTS.filter(c => c.can_message && !c.archived);
+    document.getElementById('chFound').textContent = `Всего в боте: ${list.length}`;
     const box = document.getElementById('chList');
-    if (!list.length){ box.innerHTML = '<div class="state" style="padding:24px 8px"><b>Пока пусто</b>Никто ещё не заходил в бота.</div>'; return; }
-
-    box.innerHTML = list.map(c => `
-      <button type="button" class="chat-row" data-k="${esc(c.key)}">
-        <div class="av">${esc(initials(c.tg_name || c.name))}</div>
-        <div class="body">
-          <div class="top"><span class="nm">${esc(c.tg_name || shownName(c))}</span>
-            <span class="when">${c.first_seen ? 'зарегистрирован(а) ' + esc(fmtDM(c.first_seen)) : ''}</span></div>
-          <div class="prev">${c.phone ? esc(fmtPhone(c.phone)) : 'телефон не указан'}</div>
-        </div>
-      </button>`).join('');
-    box.querySelectorAll('.chat-row').forEach(b => b.onclick = () => openClient(b.dataset.k));
+    box.innerHTML = `<div class="state" style="padding:24px 8px">
+      <b>${list.length} ${plural(list.length,'пользователь','пользователя','пользователей')} в боте</b>
+      Здесь показываем только общее количество. Кто нажимал кнопки в приложении — во вкладке «Активити».</div>`;
     return;
   }
 }
-
 // ============================================================
 // РАССЫЛКА
 // ============================================================
