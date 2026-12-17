@@ -431,6 +431,48 @@
   #tabVisits > *, #tabClients > *, #tabRevenue > *, #tabChats > *{ animation: afUp .22s ease both; }
   .card, .cl-row, .chat-row, .sum-card, .rv-visit{ animation: afUp .22s ease both; }
   .sheet-bg{ animation: fader .18s ease both; }
+
+  /* ======================= ОПЛАТА ВИЗИТА (нал / карта) ======================= */
+  .paybox{margin-top:10px;}
+  .paysel{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .paysel button{height:42px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--steel-dk);
+    font:600 14px 'Manrope',sans-serif;cursor:pointer;transition:transform .12s ease, background .16s ease, color .16s ease;}
+  .paysel button.on{background:var(--steel-dk);border-color:var(--steel-dk);color:#fff;}
+  .paysel button:active{transform:scale(.975);}
+  .paybox .tax-box{margin:8px 2px 2px;}
+  .ed-row + .paybox{margin-top:2px;}
+
+  /* ======================= ВКЛАДКА «КАРТА» ======================= */
+  #tabCard > *{ animation: afUp .22s ease both; }
+  .card-limit{background:#fff;border:1px solid var(--line-soft);border-radius:14px;padding:12px 14px;margin-bottom:8px;}
+  .card-limit.over{border-color:#E3B8B0;background:#FDF7F5;}
+  .card-limit-bar{height:8px;border-radius:5px;background:#EEF2F5;overflow:hidden;}
+  .card-limit-bar i{display:block;height:100%;background:var(--steel-dk);border-radius:5px;transition:width .3s ease;}
+  .card-limit.over .card-limit-bar i{background:var(--no);}
+  .card-limit-txt{display:flex;justify-content:space-between;margin-top:6px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;}
+  .card-limit-warn{margin:8px 0 0;font-size:13px;font-weight:600;color:#A23B2C;}
+  .card-notax{border:1px solid #F0DCC8;border-radius:14px;padding:12px 12px 4px;background:#FDFAF6;margin-bottom:10px;}
+  .card-allgood{border:1px solid #CFE3D5;border-radius:14px;padding:12px 14px;background:var(--ok-bg);}
+  .card-allgood h4{color:#2F5A3D;margin:0 0 4px;}
+  .card-row{padding:10px 2px;border-top:1px solid #EEF2F5;}
+  .card-row:first-of-type{border-top:none;}
+  .card-row-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;}
+  .card-row-date{font-size:13.5px;color:var(--steel-dk);font-variant-numeric:tabular-nums;}
+  .card-row-sum{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;}
+  .card-row-who{font-size:14px;font-weight:600;margin-top:2px;}
+  .card-row-svc{font-size:12.5px;color:var(--muted);margin-top:1px;}
+  .card-row-tax{margin:6px 0 0;font-size:13px;}
+  .card-row.paid .card-row-sum{color:#2F5A3D;}
+  .card-row.paid .card-row-tax{color:#2F5A3D;}
+
+  .rv-pay{font-size:11px;font-weight:700;border-radius:5px;padding:1px 5px;margin-left:5px;}
+  .rv-pay.card{color:#1F4E79;background:#E4EEF8;}
+  .rv-pay.cash{color:#5B4009;background:#F7EED9;}
+
+  /* процедура в истории клиента — кнопка (открывает правку визита) */
+  .hist-edit{display:inline;padding:0;border:none;background:none;text-align:left;cursor:pointer;
+    font:inherit;color:var(--steel-dk);text-decoration:underline;text-decoration-style:dotted;
+    text-underline-offset:2px;}
   .sheet{ animation: shIn .24s cubic-bezier(.2,.7,.2,1) both; }
 
   /* ---- Индикатор загрузки в состояниях (класс добавляет JS только для «Загружаю…») ---- */

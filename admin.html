@@ -1,4 +1,4 @@
-﻿<!-- admin-build 2026-12-16-1700 visual-upgrade -->
+﻿<!-- admin-build 2026-12-17-1400 visual-upgrade -->
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -9,7 +9,7 @@
 <title>Отметка визитов</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/admin.css?v=2026-12-16-1830">
+<link rel="stylesheet" href="css/admin.css?v=2026-12-17-1400">
 </head>
 <body>
 <header>
@@ -18,7 +18,7 @@
     <a class="as-client" href="index.html">Как видит клиент →</a>
   </div>
   <h1 id="pageTitle">Отметка визитов</h1>
-  <p class="ver">версия 2026-12-16-1700</p>
+  <p class="ver">версия 2026-12-17-1400</p>
 
 </header>
 
@@ -26,6 +26,7 @@
   <button type="button" data-tab="visits" class="on">Сегодня</button>
   <button type="button" data-tab="clients">Клиенты</button>
   <button type="button" data-tab="revenue">Выручка</button>
+  <button type="button" data-tab="card">Карта</button>
   <button type="button" data-tab="chats">TG</button>
 </nav>
 
@@ -80,6 +81,11 @@
   <div id="rMain" class="wrap hidden"></div>
 </div>
 
+<div id="tabCard" class="hidden">
+  <div id="kState" class="state is-loading"><b>Загружаю…</b></div>
+  <div id="kMain" class="wrap hidden"></div>
+</div>
+
 <div id="tabChats" class="hidden">
   <div class="segs" id="tgSub">
     <button type="button" class="seg-chip on" data-tgview="activity">Активити</button>
@@ -94,8 +100,8 @@
 
 <div class="sheet-bg hidden" id="sheetBg"><div class="sheet" id="sheet"></div></div>
 
-<script src="js/config.js?v=2026-12-16-1830"></script>
-<script src="js/admin-data.js?v=2026-12-16-1830"></script>
-<script src="js/admin.js?v=2026-12-16-1830"></script>
+<script src="js/config.js?v=2026-12-17-1400"></script>
+<script src="js/admin-data.js?v=2026-12-17-1400"></script>
+<script src="js/admin.js?v=2026-12-17-1400"></script>
 </body>
 </html>

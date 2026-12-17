@@ -111,6 +111,53 @@ function serviceSelect(duration, preset){
 const SOURCES = ['По приглашению','Instagram','Рекомендация','Прямая ссылка','Визитка','Сам в боте','Другое'];
 const FRIEND_OFF = 1000;      // скидка подруге на первый визит
 const INVITE_LIMIT = 3;       // сколько приглашённых в месяц даёт бонус
+
+// ---- Способ оплаты визита: нал или карта ----
+// Для налоговой лимит по карте — 2 400 000 ₽ за календарный год (см. вкладку «Карта»).
+const PAY_LIMIT = 2400000;
+// Разметка выбора оплаты — одинаковая для сегодняшней карточки, «без записи» и правки визита
+function payBoxHtml(){
+  return `<div class="paybox" data-pay="" data-tax="">
+    <label class="f">Оплата</label>
+    <div class="paysel">
+      <button type="button" data-pay="cash">Нал</button>
+      <button type="button" data-pay="card">Карта</button>
+    </div>
+    <label class="chk tax-box hidden"><input type="checkbox" class="tax-cb"> Налог внесён</label>
+  </div>`;
+}
+// Проводка чипов: onPick(pay, taxPaid). Возвращает { get, set }
+function wirePay(host, onPick){
+  const box = host.querySelector('.paysel'); if (!box) return null;
+  const taxBox = host.querySelector('.tax-box');
+  let pay = host.dataset.pay || '';
+  let tax = host.dataset.tax === '1';
+  function paint(){
+    box.querySelectorAll('button[data-pay]').forEach(b => b.classList.toggle('on', b.dataset.pay === pay));
+    if (taxBox){
+      taxBox.classList.toggle('hidden', pay !== 'card');
+      const cb = taxBox.querySelector('.tax-cb'); if (cb) cb.checked = tax;
+    }
+  }
+  box.querySelectorAll('button[data-pay]').forEach(b => b.onclick = () => {
+    pay = (pay === b.dataset.pay) ? '' : b.dataset.pay;
+    host.dataset.pay = pay;
+    if (pay !== 'card') tax = false;
+    host.dataset.tax = tax ? '1' : '';
+    paint(); onPick && onPick(pay, tax);
+  });
+  if (taxBox) taxBox.querySelector('.tax-cb').onchange = e => {
+    tax = e.target.checked; host.dataset.tax = tax ? '1' : '';
+    onPick && onPick(pay, tax);
+  };
+  paint();
+  return { get pay(){ return pay; }, get tax(){ return tax; }, set(p, t){
+    pay = (p === 'card' || p === 'cash') ? p : '';
+    tax = t === true || t === 1 || t === '1';
+    host.dataset.pay = pay; host.dataset.tax = tax ? '1' : '';
+    paint();
+  }};
+}
 // Бонусы «приведи подругу»
 async function postReferral(body){
   try{
@@ -368,6 +415,7 @@ function render(){
           <label class="f">Процедуры</label>
           <div class="proc-list"></div>
           <button type="button" class="add-proc">+ Было несколько процедур</button>
+          ${payBoxHtml()}
           <div class="src-host"></div>
           <label class="chk murm-chk"><input type="checkbox" class="murm-cb"> Мурманск</label>
           <div class="err">Выберите процедуру</div>
@@ -385,6 +433,11 @@ function render(){
         const cur = marks[row]?.came;
         const next = act==='came' ? (cur===true?undefined:true) : (cur===false?undefined:false);
         if(next===undefined) delete marks[row]; else marks[row] = { ...(marks[row]||{}), came:next };
+        // возвращаем выбранную оплату, если «Была» нажали заново
+        if (marks[row] && card._pay){
+          marks[row].pay_method = card._pay.pay;
+          marks[row].tax_paid = card._pay.pay === 'card' && card._pay.tax === true;
+        }
         paintCard(card);
         updateCount();
       };
@@ -398,6 +451,12 @@ function render(){
     };
     addProc(host, +card.dataset.dur || 0, sync, card.dataset.svc || undefined);
     card.querySelector('.add-proc').onclick = () => addProc(host, 0, sync);
+    // способ оплаты: нал / карта (+ отметка «налог внесён» для карты)
+    const pays = wirePay(card.querySelector('.paybox'), (pay, tax) => {
+      marks[row] = { ...(marks[row]||{}), pay_method: pay, tax_paid: pay === 'card' && tax === true };
+      updateCount();
+    });
+    card._pay = pays;
     // источник спрашиваем только у новых — данные о клиентах могут
     // прийти позже, поэтому блок рисуем отдельной функцией
     paintSource(card);
@@ -462,6 +521,7 @@ function addWalk(){
     <label class="f">Процедуры</label>
     <div class="proc-list"></div>
     <button type="button" class="add-proc">+ Было несколько процедур</button>
+    ${payBoxHtml()}
     <div class="src-host"></div>
     <label class="chk murm-chk"><input type="checkbox" class="murm-cb"> Мурманск</label>
     <label class="f">Дата визита</label>
@@ -484,6 +544,7 @@ function addWalk(){
   const sync = () => { el.querySelector('.err').classList.remove('show'); updateCount(); };
   addProc(host, 0, sync);
   el.querySelector('.add-proc').onclick = () => addProc(host, 0, sync);
+  wirePay(el.querySelector('.paybox'), () => updateCount());
   const srcHost = el.querySelector('.src-host');
   srcHost.innerHTML = sourceBox();
   wireSource(srcHost, sync);
@@ -492,6 +553,13 @@ function addWalk(){
 }
 document.getElementById('addWalk').onclick = addWalk;
 
+// что выбрано в блоке оплаты: { pay: 'cash'|'card'|'', tax: boolean }
+function readPay(host){
+  const box = host?.querySelector('.paybox') || host;
+  const pay = box?.dataset.pay || '';
+  return { pay: (pay === 'card' || pay === 'cash') ? pay : '',
+           tax: pay === 'card' && box?.dataset.tax === '1' };
+}
 function collectWalkins(){
   return [...document.querySelectorAll('[data-walk]')].map(el=>({
     el,
@@ -500,7 +568,9 @@ function collectWalkins(){
     services: readProcs(el.querySelector('.proc-list')),
     source: readSource(el.querySelector('.src-host')),
     murmansk: !!el.querySelector('.murm-cb')?.checked,
-    date:  el.querySelector('.w-date').value || todayISO()
+    date:  el.querySelector('.w-date').value || todayISO(),
+    pay_method: readPay(el).pay,
+    tax_paid: readPay(el).tax
   }));
 }
 
@@ -551,8 +621,11 @@ document.getElementById('saveBtn').onclick = async ()=>{
     .map(b=>({ row_number:b.row_number, date:b.date, time:b.time, client_name:b.client_name, phone:b.phone,
                came:marks[b.row_number].came, services:marks[b.row_number].services||[],
                source:marks[b.row_number].source||'',
+               pay_method: marks[b.row_number].pay_method||'',
+               tax_paid: marks[b.row_number].came===true && marks[b.row_number].tax_paid===true,
                murmansk: !!document.querySelector(`.card[data-row="${b.row_number}"] .murm-cb`)?.checked }));
-  const walkins = walks.map(w=>({ phone:w.phone, name:w.name, services:w.services, date:w.date, source:w.source||'', murmansk:w.murmansk }));
+  const walkins = walks.map(w=>({ phone:w.phone, name:w.name, services:w.services, date:w.date, source:w.source||'', murmansk:w.murmansk,
+                                  pay_method:w.pay_method||'', tax_paid:w.tax_paid===true }));
 
   const btn=document.getElementById('saveBtn'); btn.disabled=true; btn.textContent='Сохраняю…';
   try{
@@ -609,6 +682,7 @@ document.getElementById('saveBtn').onclick = async ()=>{
     Object.keys(marks).forEach(k=>delete marks[k]);
     document.getElementById('walkins').innerHTML='';
     CLIENTS = null; _clientsPromise = null;      // визиты изменились — клиентов перечитаем
+    CARD_DATA = null;                            // и «Карту» перечитаем при открытии
     await load();
   }catch(e){
     toast('bad','Не удалось сохранить. Ничего не потерялось — попробуйте ещё раз.');
@@ -627,11 +701,13 @@ function showTab(t){
   document.getElementById('tabVisits').classList.toggle('hidden', t !== 'visits');
   document.getElementById('tabClients').classList.toggle('hidden', t !== 'clients');
   document.getElementById('tabRevenue').classList.toggle('hidden', t !== 'revenue');
+  document.getElementById('tabCard').classList.toggle('hidden', t !== 'card');
   document.getElementById('tabChats').classList.toggle('hidden', t !== 'chats');
-  document.getElementById('pageTitle').textContent = { visits:'Сегодня', clients:'Клиенты', revenue:'Выручка', chats:'TG' }[t];
+  document.getElementById('pageTitle').textContent = { visits:'Сегодня', clients:'Клиенты', revenue:'Выручка', card:'Карта', chats:'TG' }[t];
   if (t === 'visits' && Date.now() - _clientsAt > 60000) { CLIENTS = null; _clientsPromise = null; fetchClientsData().then(renderTodayActivity); }  // не чаще раза в минуту — не грузим Google Sheets лишний раз
   if (t === 'clients') loadClients();   // сама решит: показать готовое или загрузить
   if (t === 'revenue') loadRevenue();
+  if (t === 'card') loadCard();
   if (t === 'chats') loadChats();
   window.scrollTo(0, 0);
 }
@@ -1316,12 +1392,16 @@ function openClient(key, opts){
 
   if (c.history.length){
     const byDay = {};
-    c.history.forEach(x => { const d = String(x.date).slice(0,10); (byDay[d] = byDay[d] || []).push(x.service || '—'); });
+    c.history.forEach(x => { const d = String(x.date).slice(0,10); (byDay[d] = byDay[d] || []).push(x); });
     const days = Object.keys(byDay).sort((a,b) => b.localeCompare(a));
     html += `<div class="sh-block"><h4>История: ${days.length} ${plural(days.length,'визит','визита','визитов')}, ${
       c.history.length} ${plural(c.history.length,'процедура','процедуры','процедур')}</h4>` +
       days.map(d => `<div class="sh-row"><span>${fmtIso(d)}</span><span>${
-        byDay[d].map(s => esc(s)).join('<br>')}</span></div>`).join('') + '</div>';
+        byDay[d].map(x => x.row
+          ? `<button type="button" class="hist-edit" data-hrow="${esc(String(x.row))}">${esc(x.service || '—')}</button>`
+          : esc(x.service || '—')).join('<br>')}</span></div>`).join('') +
+      '<p class="sh-note" style="margin:6px 0 0">Нажмите на процедуру, чтобы изменить сумму, оплату (нал/карта) или дату.</p>' +
+      '</div>';
   }
   if (c.memory){
     html += `<div class="sh-block"><h4>Бот помнит из переписки</h4><div class="sh-mem">${esc(c.memory)}</div></div>`;
@@ -1350,6 +1430,11 @@ function openClient(key, opts){
   sheet.scrollTop = 0;
   document.getElementById('sheetBg').classList.remove('hidden');
   sheet.querySelector('.sh-x').onclick = closeClient;
+  // тап по процедуре в истории → правка этого визита (сумма, оплата, дата)
+  sheet.querySelectorAll('.hist-edit[data-hrow]').forEach(b => b.onclick = () => {
+    const rv = revVisits().find(v => v.row && String(v.row) === b.dataset.hrow);
+    if (rv) openVisitEdit(rv);
+  });
   (() => {
     const editBtn = sheet.querySelector('#noteEditBtn');
     const box = sheet.querySelector('#noteEditBox');
@@ -1978,6 +2063,8 @@ function revVisits(){
                  disc: known ? base - paid : 0, cost: cst || 0, costKnown: typeof cst === 'number',
                  cat, key: c.key, first: idx === 0 && firstOfDay, day: dd,
                  own: ownPrice, row: v.row,
+                 pay_method: (v.pay_method === 'card' || v.pay_method === 'cash') ? v.pay_method : '',
+                 tax_paid: v.tax_paid === true,
                  who: shownName(c), service: v.service,
                  labels: splitSvc(v.service).map(labelOf).filter(Boolean) });
     });
@@ -2031,6 +2118,15 @@ function openVisitEdit(v){
         <span class="vh-p">${typeof h.price === 'number' ? rub(h.price) : '—'}</span>
       </div>`).join('')}
     </div>`;
+  // Способ оплаты этого визита (нал / карта) + отметка «налог внесён»
+  const payBox = `<div class="paybox" id="vPay" data-pay="${esc(v.pay_method || '')}" data-tax="${v.tax_paid ? '1' : ''}">
+      <label class="f">Оплата</label>
+      <div class="paysel">
+        <button type="button" data-pay="cash">Нал</button>
+        <button type="button" data-pay="card">Карта</button>
+      </div>
+      <label class="chk tax-box hidden"><input type="checkbox" class="tax-cb"> Налог внесён</label>
+    </div>`;
   const deleteBtnHtml = v.row
     ? `<button type="button" id="vDelete" class="danger-btn">Этой процедуры не было</button>` : '';
   const dateBtnHtml = v.row ? `
@@ -2050,12 +2146,13 @@ function openVisitEdit(v){
       try{
         const r = await fetch(`${API}/admin-visit-save`, { method:'POST', headers:{'Content-Type':'application/json'},
           body: JSON.stringify({ init_data:initData, user_id:tgUser?.id, row_number:v.row, date:newDate,
-            price: v.known ? v.paid : '', cost: v.cost || '' }) });
+            price: v.known ? v.paid : '', cost: v.cost || '',
+            pay_method: vPay ? (vPay.pay || 'none') : 'none', tax_paid: vPay ? vPay.tax : false }) });
         const raw = await r.json(); const d = Array.isArray(raw) ? raw[0] : raw;
         if (!d || d.ok === false) throw new Error();
         CLIENTS = null; _clientsPromise = null;
         await fetchClientsData();
-        closeClient(); renderRevenue();
+        closeClient(); renderRevenue(); renderCardTab();
         try{ tg?.HapticFeedback?.notificationOccurred('success'); }catch(e){}
       }catch(e){
         sb.disabled = false; sb.textContent = was;
@@ -2063,6 +2160,35 @@ function openVisitEdit(v){
           '<p class="bc-res bad">Не удалось сохранить дату. Проверьте, что воркфлоу Admin Prices API умеет обновлять поле date.</p>');
       }
     };
+  }
+  // оплата этого визита: читаем выбор из #vPay, «Сохранить оплату» — для нераспознанной процедуры
+  let vPay = null;
+  function wireVisitPay(){
+    const host = sheet.querySelector('#vPay'); if (!host) return null;
+    vPay = wirePay(host, () => {});
+    const sb = sheet.querySelector('#vPaySave');
+    if (sb) sb.onclick = async () => {
+      const was = sb.textContent; sb.disabled = true; sb.textContent = 'Сохраняю…';
+      try{
+        if (!v.row) throw new Error('no_row');
+        const r = await fetch(`${API}/admin-visit-save`, { method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ init_data:initData, user_id:tgUser?.id, row_number:v.row,
+            price: '', cost: '',
+            pay_method: vPay.pay || 'none', tax_paid: vPay.tax }) });
+        const raw = await r.json(); const d = Array.isArray(raw) ? raw[0] : raw;
+        if (!d || d.ok === false) throw new Error(d?.reason || 'error');
+        CLIENTS = null; _clientsPromise = null;
+        await fetchClientsData();
+        closeClient(); renderRevenue(); renderCardTab();
+        try{ tg?.HapticFeedback?.notificationOccurred('success'); }catch(e){}
+      }catch(e){
+        sb.disabled = false; sb.textContent = was;
+        sheet.insertAdjacentHTML('beforeend', `<p class="bc-res bad">${e.message === 'no_row'
+          ? 'У этого визита нет номера строки — обновите воркфлоу Admin Visits.'
+          : 'Не удалось сохранить оплату. Проверьте, что SQL 0013 применён и воркфлоу Admin Visits включён.'}</p>`);
+      }
+    };
+    return vPay;
   }
   function wireDelete(){
     const db = sheet.querySelector('#vDelete'); if (!db) return;
@@ -2076,7 +2202,7 @@ function openVisitEdit(v){
         if (!d || d.ok === false) throw new Error();
         CLIENTS = null; _clientsPromise = null;
         await fetchClientsData();
-        closeClient(); renderRevenue();
+        closeClient(); renderRevenue(); renderCardTab();
         try{ tg?.HapticFeedback?.notificationOccurred('success'); }catch(e){}
       }catch(e){
         db.disabled = false; db.textContent = was;
@@ -2091,9 +2217,12 @@ function openVisitEdit(v){
       <button class="sh-x" type="button">×</button></div>
       <div class="sh-block"><h4>Процедура не распознана</h4><div class="sh-mem">${esc(v.service)}</div>
       <p class="sh-note" style="margin:8px 0 0">Название не совпало с прайсом, поэтому цену подставить не из чего. Поправьте его в таблице визитов.</p>
+      ${payBox}
+      <div class="bc-actions" style="margin-top:10px"><button type="button" id="vPaySave" class="primary">Сохранить оплату</button></div>
       ${deleteBtnHtml}${dateBtnHtml}</div>${historyHtml}`;
     wireDelete();
     wireDateChange();
+    wireVisitPay();
   } else {
     sheet.innerHTML = `
       <div class="sh-head"><div><div class="sh-name">${esc(v.who)}</div>
@@ -2110,6 +2239,7 @@ function openVisitEdit(v){
         <div class="ed-row"><label>Расходники, ₽</label><input id="vCost" type="number" inputmode="numeric" value="${v.cost || 0}"></div>
         <div class="ed-row"><label>Прибыль</label><b class="ed-profit" id="vProfit">${rub((v.known ? v.paid : 0) - (v.cost || 0))}</b></div>
         <div class="ed-row"><label>КПД</label><b class="ed-profit" id="vKpd" style="font-size:14px">${kpdText((v.known ? v.paid : 0) - (v.cost || 0))}</b></div>
+        ${payBox}
         <div class="bc-actions" style="margin-top:10px">
           <button type="button" id="vReset"${v.own ? '' : ' disabled'}>Вернуть по прайсу</button>
           <button type="button" id="vSave" class="primary">Сохранить</button>
@@ -2125,18 +2255,20 @@ function openVisitEdit(v){
       sheet.querySelector('#vKpd').textContent = kpdText(profit);
     };
     vP.addEventListener('input', vProfit); vC.addEventListener('input', vProfit);
+    wireVisitPay();
     async function pushVisit(price, cost){
       const btn = sheet.querySelector('#vSave'); const was = btn.textContent;
       btn.disabled = true; btn.textContent = 'Сохраняю…';
       try{
         if (!v.row) throw new Error('no_row');
         const r = await fetch(`${API}/admin-visit-save`, { method:'POST', headers:{'Content-Type':'application/json'},
-          body: JSON.stringify({ init_data:initData, user_id:tgUser?.id, row_number:v.row, price, cost }) });
+          body: JSON.stringify({ init_data:initData, user_id:tgUser?.id, row_number:v.row, price, cost,
+            pay_method: vPay ? (vPay.pay || 'none') : 'none', tax_paid: vPay ? vPay.tax : false }) });
         const raw = await r.json(); const d = Array.isArray(raw) ? raw[0] : raw;
         if (!d || d.ok === false) throw new Error(d?.reason || 'error');
         CLIENTS = null; _clientsPromise = null;          // перечитаем визиты с новой суммой
         await fetchClientsData();
-        closeClient(); renderRevenue();
+        closeClient(); renderRevenue(); renderCardTab();
         try{ tg?.HapticFeedback?.notificationOccurred('success'); }catch(e){}
       }catch(e){
         btn.disabled = false; btn.textContent = was;
@@ -2312,7 +2444,7 @@ function renderRevenue(){
         <button type="button" class="rv-visit" data-i="${v._i}">
           <span class="rv-when">${fmtShort(v.date)}</span>
           <span class="rv-who"><b>${esc(v.who)}</b><i>${splitSvc(v.service).map(s => esc(s)).join('<br>')}</i></span>
-          <span class="rv-sum">${v.known ? rub(v.paid) : '—'}${v.own ? '<span class="own">✎</span>' : ''}</span>
+          <span class="rv-sum">${v.known ? rub(v.paid) : '—'}${v.own ? '<span class="own">✎</span>' : ''}${v.pay_method === 'card' ? `<span class="rv-pay card" title="Оплата картой${v.tax_paid ? ', налог внесён' : ', налог не внесён'}">💳${v.tax_paid ? '✓' : ''}</span>` : v.pay_method === 'cash' ? '<span class="rv-pay cash" title="Оплата наличными">₽</span>' : ''}</span>
         </button>`).join('') : '<p class="sh-note" style="margin:0">Визитов нет</p>'}
     </div>
     ${unknown ? `<p class="sh-note">${unknown} ${plural(unknown,'визит','визита','визитов')} без распознанной процедуры — в суммы не ${unknown === 1 ? 'вошёл' : 'вошли'}.</p>` : ''}`;
@@ -2325,6 +2457,41 @@ function renderRevenue(){
   });
   const clr = document.getElementById('rvAll'); if (clr) clr.onclick = () => { REV_CAT = null; renderRevenue(); };
   document.querySelectorAll('.rv-visit[data-i]').forEach(b => b.onclick = () => openVisitEdit(inM[+b.dataset.i]));
+}
+
+// ============================================================
+// КАРТА — оплаты по карте за год (лимит 2 400 000 ₽) и отметка «налог внесён»
+// ============================================================
+let CARD_YEAR = new Date().getFullYear();
+let CARD_DATA = null;    // { year, items: [{row,date,phone,name,service,price,cost,pay_method,tax_paid}] }
+let CARD_ERR = '';
+let CARD_LOADING = false;
+
+function kState(title, text){
+  const s = document.getElementById('kState');
+  s.innerHTML = `<b>${title}</b>${text||''}`;
+  s.classList.remove('hidden'); s.classList.toggle('is-loading', /Загружаю/.test(title));
+  document.getElementById('kMain').classList.add('hidden');
+}
+
+async function loadCard(force){
+  if (!tgUser){ kState('Откройте через бота','Раздел работает только внутри Telegram.'); return; }
+  if (CARD_DATA && CARD_DATA.year === String(CARD_YEAR) && !force){ renderCardTab(); return; }
+  kState('Загружаю…');
+  CARD_LOADING = true;
+  try{
+    const r = await fetch(`${API}/admin-card-payments?init_data=${encodeURIComponent(initData)}&user_id=${tgUser?.id || ''}&year=${CARD_YEAR}`, { cache:'no-store' });
+    const raw = await r.json(); const d = Array.isArray(raw) ? raw[0] : raw;
+    if (!d || d.ok === false){ CARD_ERR = d?.error === 'forbidden' ? 'Доступ только для администратора.' : 'Сервис не ответил.'; CARD_DATA = null; }
+    else { CARD_ERR = ''; CARD_DATA = { year: String(d.year || CARD_YEAR), items: d.items || [] }; }
+  }catch(e){
+    CARD_ERR = 'Не удалось загрузить оплаты по карте. Попробуйте ещё раз.'; CARD_DATA = null;
+  }finally{ CARD_LOADING = false; }
+
+  if (!CARD_DATA){ kState('Не загрузилось', esc(CARD_ERR)); return; }
+  document.getElementById('kState').classList.add('hidden');
+  document.getElementById('kMain').classList.remove('hidden');
+  renderCardTab();
 }
 
 document.getElementById('sheetBg').addEventListener('click', e => { if (e.target.id === 'sheetBg') closeClient(); });
@@ -2340,4 +2507,120 @@ document.getElementById('sheetBg').addEventListener('click', e => { if (e.target
       if (c) openClient(c.key);
     });
   } }
+
+// ============================================================
+// КАРТА — расчёт суммы, список и отметка «налог внесён»
+// ============================================================
+
+// Сумма, которая идёт в лимит: ручная цена визита, иначе по прайсу с учётом скидки (как в «Выручке»)
+function cardAmount(it){
+  // точный расчёт уже есть в revVisits — ищем визит по его id (row)
+  try{
+    const rv = revVisits().find(v => v.row && String(v.row) === String(it.row));
+    if (rv && rv.known) return rv.paid;
+  }catch(e){}
+  if (typeof it.price === 'number') return it.price;
+  const p = priceOf(it.service, it.date);
+  return typeof p === 'number' ? p : 0;
+}
+
+function cardDateTxt(iso){
+  const d = parseDMY(iso); if (!d) return String(iso || '');
+  return `${pad(d.getDate())}.${pad(d.getMonth()+1)}.${d.getFullYear()}`;
+}
+
+// строка списка «Карта»
+function cardRowHtml(it){
+  const amt = cardAmount(it);
+  const on = it.tax_paid === true;
+  return `<div class="card-row${on ? ' paid' : ''}">
+    <div class="card-row-top">
+      <b class="card-row-date">${esc(cardDateTxt(it.date))}</b>
+      <span class="card-row-sum">${rub(amt)}</span>
+    </div>
+    <div class="card-row-who">${esc(it.name || fmtPhone(it.phone) || 'Без имени')}</div>
+    <div class="card-row-svc">${esc(it.service || '')}</div>
+    <label class="chk card-row-tax"><input type="checkbox" data-taxrow="${esc(String(it.row))}"${on ? ' checked' : ''}> ${on ? 'Налог внесён ✓' : 'Налог внесён'}</label>
+  </div>`;
+}
+
+// отметить/снять «налог внесён» у визита и способ оплаты — через тот же admin-visit-save
+async function saveVisitPayment(row, pay_method, tax_paid){
+  try{
+    const r = await fetch(`${API}/admin-visit-save`, { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ init_data:initData, user_id:tgUser?.id, row_number:row,
+        price: '', cost: '', pay_method, tax_paid }) });
+    const raw = await r.json(); const d = Array.isArray(raw) ? raw[0] : raw;
+    if (!d || d.ok === false){
+      toast('bad', 'Не удалось сохранить отметку «налог внесён». Проверьте, что SQL 0013 применён и воркфлоу Admin Visits включён.');
+      return false;
+    }
+    // обновим историю в памяти: чтобы «Выручка» и карточка клиента видели изменения
+    try{
+      (CLIENTS || []).forEach(c => (c.history || []).forEach(h => {
+        if (h.row && String(h.row) === String(row)){ h.pay_method = pay_method; h.tax_paid = tax_paid === true; }
+      }));
+    }catch(e){}
+    try{ tg?.HapticFeedback?.notificationOccurred('success'); }catch(e){}
+    return true;
+  }catch(e){
+    toast('bad', 'Не удалось сохранить отметку «налог внесён». Нет связи с сервисом.');
+    return false;
+  }
+}
+
+function renderCardTab(){
+  const host = document.getElementById('kMain'); if (!host) return;
+  if (!CARD_DATA){ return; }
+  const items = (CARD_DATA.items || []).slice();
+  const curYear = new Date().getFullYear();
+  const total = items.reduce((s, it) => s + cardAmount(it), 0);
+  const left  = PAY_LIMIT - total;
+  const over  = left < 0;
+  const pct   = Math.min(100, Math.round(total / PAY_LIMIT * 100));
+  const noTax = items.filter(it => !it.tax_paid);
+  const noTaxSum = noTax.reduce((s, it) => s + cardAmount(it), 0);
+  // строки: сначала «налог не внесён», потом остальные; внутри — от новых к старым
+  const sorted = items.slice().sort((a,b) => (Number(!!a.tax_paid) - Number(!!b.tax_paid)) || String(b.date).localeCompare(String(a.date)));
+
+  host.innerHTML = `
+    <div class="rv-nav">
+      <button type="button" id="kPrev" aria-label="Предыдущий год">‹</button>
+      <b>${CARD_YEAR}</b>
+      <button type="button" id="kNext" aria-label="Следующий год" ${CARD_YEAR >= curYear ? 'disabled' : ''}>›</button>
+    </div>
+    <div class="rv-hero">
+      <span>Оплачено картой за ${CARD_YEAR} год</span>
+      <b>${rub(total)}</b>
+      <span>лимит ${rub(PAY_LIMIT)} · ${over ? `превышен на ${rub(-left)}` : `осталось ${rub(left)}`}</span>
+    </div>
+    <div class="card-limit${over ? ' over' : ''}">
+      <div class="card-limit-bar"><i style="width:${pct}%"></i></div>
+      <div class="card-limit-txt"><span>${pct}% лимита</span><span>${rub(total)} / ${rub(PAY_LIMIT)}</span></div>
+      ${over ? `<p class="card-limit-warn">⚠️ Сумма по карте превышает годовой лимит на ${rub(-left)}. Часть оплат нужно оформить иначе.</p>` : ''}
+    </div>
+    ${noTax.length ? `<div class="sh-block card-notax">
+      <h4>Не внесён налог · ${noTax.length} ${plural(noTax.length,'визит','визита','визитов')} на ${rub(noTaxSum)}</h4>
+      <p class="sh-note" style="margin:0 0 8px">Отметьте, когда внесёте сумму в приложение, — и список опустеет.</p>
+      ${noTax.slice().sort((a,b) => String(b.date).localeCompare(String(a.date))).map(cardRowHtml).join('')}
+    </div>` : `<div class="sh-block card-allgood"><h4>✓ Налог внесён по всем оплатам картой</h4>
+      <p class="sh-note" style="margin:0">Оплат картой без внесённого налога за ${CARD_YEAR} год нет.</p></div>`}
+    <div class="sh-block">
+      <h4>Все оплаты картой · ${items.length}</h4>
+      ${sorted.length ? sorted.map(cardRowHtml).join('') : '<p class="sh-note" style="margin:0">Оплат картой за этот год нет.</p>'}
+    </div>`;
+
+  host.querySelector('#kPrev').onclick = () => { CARD_YEAR--; CARD_DATA = null; loadCard(true); };
+  host.querySelector('#kNext').onclick = () => { if (CARD_YEAR < curYear){ CARD_YEAR++; CARD_DATA = null; loadCard(true); } };
+  host.querySelectorAll('[data-taxrow]').forEach(cb => cb.onchange = async () => {
+    const it = items.find(x => String(x.row) === cb.dataset.taxrow); if (!it) return;
+    const next = cb.checked;
+    cb.disabled = true;
+    const ok = await saveVisitPayment(it.row, 'card', next);
+    cb.disabled = false;
+    if (!ok){ cb.checked = !next; return; }
+    it.tax_paid = next;
+    renderCardTab();
+  });
+}
 
