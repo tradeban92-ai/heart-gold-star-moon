@@ -115,6 +115,8 @@ const INVITE_LIMIT = 3;       // сколько приглашённых в ме
 // ---- Способ оплаты визита: нал или карта ----
 // Для налоговой лимит по карте — 2 400 000 ₽ за календарный год (см. вкладку «Карта»).
 const PAY_LIMIT = 2400000;
+// Налог самозанятых (НПД) с оплат по карте: 4% — ставка с юрлиц/ИП.
+const NPD_RATE = 4;
 // Разметка выбора оплаты — одинаковая для сегодняшней карточки, «без записи» и правки визита
 function payBoxHtml(){
   return `<div class="paybox" data-pay="" data-tax="">
@@ -2300,50 +2302,101 @@ async function loadRevenue(){
   if (!tgUser){ rState('Откройте через бота','Раздел работает только внутри Telegram.'); return; }
   if (!CLIENTS || !PRICES){ rState('Загружаю…'); await Promise.all([fetchClientsData(), fetchPrices()]); }
   if (!CLIENTS){ rState('Не загрузилось','Откройте вкладку «Клиенты» — там будет видна причина.'); return; }
+  await fetchExpenses(ymShift(REV_OFFSET).ym.slice(0,4));   // доп. расходы выбранного года (таблица expenses)
   document.getElementById('rState').classList.add('hidden');
   document.getElementById('rMain').classList.remove('hidden');
   renderRevenue();
 }
 
-// Прочие расходы за месяц: помнятся в телефоне (и в облаке Telegram, если оно доступно) — на сервер не уходят
-const REV_EXTRA = {};
-const REV_EXTRA_KEY = 'revExtra';
-function saveRevExtra(){
-  const s = JSON.stringify(REV_EXTRA);
-  try{ localStorage.setItem(REV_EXTRA_KEY, s); }catch(e){}
-  try{ tg?.CloudStorage?.setItem(REV_EXTRA_KEY, s, () => {}); }catch(e){}
+// Прочие (доп.) расходы — теперь в таблице Supabase (`expenses`), с подписью «за что».
+// Загружаются за год эндпоинтом /admin-visit-expenses; сумма месяца = сумма его записей.
+const EXPENSES = { year: null, items: [] };      // { year:'2026', items:[{id,ym,amount,note,spent_at}] }
+let _expPromise = null;
+function expensesFor(ym){ return EXPENSES.items.filter(x => x.ym === ym); }
+function expensesSum(ym){ return expensesFor(ym).reduce((s, x) => s + (Number(x.amount) || 0), 0); }
+async function fetchExpenses(year, force){
+  if (!tgUser) return null;
+  const y = String(year || new Date().getFullYear());
+  if (!force && EXPENSES.year === y) return EXPENSES;
+  if (_expPromise && !force) return _expPromise;
+  _expPromise = fetch(`${API}/admin-visit-expenses?init_data=${encodeURIComponent(initData)}&user_id=${tgUser?.id || ''}&year=${y}`, { cache:'no-store' })
+    .then(r => r.text())
+    .then(t => {
+      let d = null;
+      if (String(t || '').trim()){ try{ const raw = JSON.parse(t); d = Array.isArray(raw) ? raw[0] : raw; }catch(e){} }
+      if (d && d.ok && Array.isArray(d.items)){ EXPENSES.year = String(d.year || y); EXPENSES.items = d.items; }
+      return EXPENSES;
+    })
+    .catch(() => null)
+    .finally(() => { _expPromise = null; });
+  return _expPromise;
 }
-function mergeRevExtra(s){
-  try{ const o = JSON.parse(s || '{}'); Object.keys(o).forEach(k => { const v = Number(o[k]); if (isFinite(v) && v > 0 && !(k in REV_EXTRA)) REV_EXTRA[k] = v; }); }catch(e){}
+// добавить расход (ym, сумма, «за что», дата) → перечитать и перерисовать
+async function addExpense(ym, amount, note, spentAt){
+  try{
+    const r = await fetch(`${API}/admin-visit-expense-save`, { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ init_data:initData, user_id:tgUser?.id, ym, amount, note: note || '', spent_at: spentAt || '' }) });
+    const raw = await r.json(); const d = Array.isArray(raw) ? raw[0] : raw;
+    if (!d || d.ok === false) return { ok:false, reason: d?.reason || 'error' };
+    await fetchExpenses(String(ym).slice(0,4), true);
+    return { ok:true, id: d.id };
+  }catch(e){ return { ok:false, reason:'network' }; }
 }
-try{ mergeRevExtra(localStorage.getItem(REV_EXTRA_KEY)); }catch(e){}
-try{ tg?.CloudStorage?.getItem(REV_EXTRA_KEY, (err, val) => {
-  if (err || !val) return;
-  const before = JSON.stringify(REV_EXTRA); mergeRevExtra(val);
-  if (JSON.stringify(REV_EXTRA) !== before){ try{ localStorage.setItem(REV_EXTRA_KEY, JSON.stringify(REV_EXTRA)); }catch(e){} if (typeof renderRevenue === 'function' && !document.getElementById('tabRevenue').classList.contains('hidden') && CLIENTS) renderRevenue(); }
-}); }catch(e){}
+async function removeExpense(id){
+  try{
+    const r = await fetch(`${API}/admin-visit-expense-delete`, { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ init_data:initData, user_id:tgUser?.id, id }) });
+    const raw = await r.json(); const d = Array.isArray(raw) ? raw[0] : raw;
+    if (!d || d.ok === false) return false;
+    await fetchExpenses(EXPENSES.year || undefined, true);
+    return true;
+  }catch(e){ return false; }
+}
 function openExtraExpense(ym, after){
   const sheet = document.getElementById('sheet');
+  const list = expensesFor(ym).slice().sort((a,b) => String(b.spent_at || b.created_at).localeCompare(String(a.spent_at || a.created_at)));
   sheet.innerHTML = `
-    <div class="sh-head"><div><div class="sh-name">Добавить расход</div>
+    <div class="sh-head"><div><div class="sh-name">Доп. расходы · ${MONTHS_NOM[+String(ym).slice(5,7)-1]} ${String(ym).slice(0,4)}</div>
       <div class="sh-phone">вычтется из прибыли за этот месяц</div></div>
       <button class="sh-x" type="button" aria-label="Закрыть">×</button></div>
     <div class="src-chips" style="margin:6px 0 8px">${[1000,2000,5000,10000].map(v => `<button type="button" class="src-chip" data-v="${v}">${v.toLocaleString('ru-RU')}</button>`).join('')}</div>
     <input class="inv-in" id="exAmt" type="number" inputmode="decimal" min="0" step="any" placeholder="Сумма, ₽">
+    <label class="f">За что</label>
+    <input class="inv-in" id="exNote" type="text" maxlength="300" placeholder="например: крема, перчатки, доставка">
+    <label class="f">Дата расхода</label>
+    <input class="inv-in" id="exDate" type="date" value="${todayISO()}" max="${todayISO()}">
     <div class="bc-actions" style="margin-top:10px;flex-wrap:wrap">
       <button type="button" id="exOk" class="primary" style="flex:1 1 100%">Добавить</button>
-      ${REV_EXTRA[ym] ? '<button type="button" id="exReset" style="flex:1">Обнулить (сейчас ' + rub(REV_EXTRA[ym]) + ')</button>' : ''}
       <button type="button" id="exNo" style="flex:1">Отмена</button>
-    </div>`;
+    </div>
+    ${list.length ? `<div class="sh-block" style="margin-top:14px"><h4>Внесённые расходы · ${list.length} на ${rub(expensesSum(ym))}</h4>
+      ${list.map(x => `<div class="exp-row">
+        <div class="exp-info"><b>${esc(x.note || 'без комментария')}</b>
+          <i>${esc(x.spent_at ? fmtIso(x.spent_at) : '')} ${x.spent_at ? '·' : ''} ${rub(Number(x.amount) || 0)}</i></div>
+        <button type="button" class="exp-x" data-del="${esc(String(x.id))}" aria-label="Удалить">×</button>
+      </div>`).join('')}
+    </div>` : ''}`;
   const inp = sheet.querySelector('#exAmt');
   sheet.querySelectorAll('.src-chip').forEach(c => c.onclick = () => { inp.value = c.dataset.v; });
-  const done = () => { closeClient(); after(); };
-  sheet.querySelector('#exOk').onclick = () => {
+  sheet.querySelector('#exOk').onclick = async () => {
     const v = parseFloat(String(inp.value).replace(',', '.'));
     if (!isFinite(v) || v <= 0){ inp.focus(); return; }
-    REV_EXTRA[ym] = (REV_EXTRA[ym] || 0) + v; saveRevExtra(); done();
+    const note = String(sheet.querySelector('#exNote').value || '').trim();
+    if (!note){ sheet.querySelector('#exNote').focus(); return; }
+    const btn = sheet.querySelector('#exOk'); btn.disabled = true; btn.textContent = 'Сохраняю…';
+    const r = await addExpense(ym, v, note, sheet.querySelector('#exDate').value || '');
+    if (!r.ok){ btn.disabled = false; btn.textContent = 'Добавить';
+      sheet.insertAdjacentHTML('beforeend', '<p class="bc-res bad">Не удалось добавить расход. Проверьте, что SQL 0014 применён и воркфлоу Admin Visits включён.</p>');
+      return; }
+    closeClient(); after();
   };
-  const rs = sheet.querySelector('#exReset'); if (rs) rs.onclick = () => { delete REV_EXTRA[ym]; saveRevExtra(); done(); };
+  sheet.querySelectorAll('.exp-x[data-del]').forEach(b => b.onclick = async () => {
+    if (!(await confirmBox('Удалить этот расход?'))) return;
+    b.disabled = true;
+    const ok = await removeExpense(b.dataset.del);
+    if (!ok){ b.disabled = false; return; }
+    closeClient(); after();
+  });
   sheet.querySelector('#exNo').onclick = closeClient;
   sheet.querySelector('.sh-x').onclick = closeClient;
   sheet.scrollTop = 0; document.getElementById('sheetBg').classList.remove('hidden');
@@ -2352,6 +2405,10 @@ function openExtraExpense(ym, after){
 function renderRevenue(){
   const all = revVisits();
   const cur = ymShift(REV_OFFSET), prev = ymShift(REV_OFFSET + 1);
+  // доп. расходы грузятся за выбранный год; если год другой — догружаем и перерисовываем
+  if (EXPENSES.year !== cur.ym.slice(0,4) && tgUser){
+    fetchExpenses(cur.ym.slice(0,4)).then(() => { if (EXPENSES.year === cur.ym.slice(0,4)) renderRevenue(); });
+  }
   const inM  = all.filter(v => v.ym === cur.ym);
   const inP  = all.filter(v => v.ym === prev.ym);
   const sum  = a => a.reduce((s,v) => s + v.paid, 0);
@@ -2365,8 +2422,11 @@ function renderRevenue(){
   const disc = inM.reduce((s,v) => s + v.disc, 0);
   const unknown = inM.filter(v => !v.known).length;
   const cost = inM.reduce((s,v) => s + v.cost, 0);
-  const extra = REV_EXTRA[cur.ym] || 0;   // прочие расходы, введённые вручную
-  const profit = rev - cost - extra;
+  // оплаты картой → налог НПД (самозанятые): 4% (ставка с юрлиц/ИП, см. NPD_RATE)
+  const cardRev = inM.filter(v => v.pay_method === 'card').reduce((s,v) => s + v.paid, 0);
+  const npd = Math.round(cardRev * NPD_RATE / 100);
+  const extra = expensesSum(cur.ym);   // доп. расходы месяца (таблица expenses, с «за что»)
+  const profit = rev - cost - npd - extra;
   const costKnown = inM.filter(v => v.costKnown).length;
   const margin = rev > 0 ? Math.round(profit / rev * 100) : 0;
 
@@ -2414,10 +2474,22 @@ function renderRevenue(){
     <div class="rv-hero"><span>Выручка за месяц</span><b>${rub(rev)}</b>${delta}</div>
     <div class="rv-profit">
       <div><span>Расходники</span><b>− ${rub(cost)}</b></div>
-      ${extra ? `<div><span>Прочие расходы</span><b>− ${rub(extra)}</b></div>` : ''}
-      <div class="pr"${extra ? ' style="grid-column:1/-1"' : ''}><span>Прибыль</span><b>${rub(profit)}</b><i>${rev > 0 ? margin + '% от выручки' : ''}</i></div>
+      <div><span>Налог НПД ${NPD_RATE}% с карты</span><b>− ${rub(npd)}</b></div>
+      ${extra ? `<div><span>Доп. расходы</span><b>− ${rub(extra)}</b></div>` : ''}
+      <div class="pr"${(extra || npd) ? ' style="grid-column:1/-1"' : ''}><span>Прибыль</span><b>${rub(profit)}</b><i>${rev > 0 ? margin + '% от выручки' : ''}</i></div>
     </div>
     <button type="button" class="add" id="addExtraBtn" style="margin-bottom:10px">+ Добавить расход</button>
+    ${(() => {
+      const exp = expensesFor(cur.ym);
+      if (!exp.length) return '';
+      return `<div class="sh-block exp-list"><h4>Доп. расходы за ${MONTHS_NOM[cur.m]} · ${exp.length} на ${rub(extra)}</h4>
+        ${exp.slice().sort((a,b) => String(b.spent_at || b.created_at).localeCompare(String(a.spent_at || a.created_at))).map(x => `<div class="exp-row">
+          <div class="exp-info"><b>${esc(x.note || 'без комментария')}</b>
+            <i>${esc(x.spent_at ? fmtIso(x.spent_at) : '')} ${x.spent_at ? '·' : ''} ${rub(Number(x.amount) || 0)}</i></div>
+        </div>`).join('')}
+        <p class="sh-note" style="margin:8px 0 0">Нажмите «+ Добавить расход», чтобы внести новый или удалить старый.</p>
+      </div>`;
+    })()}
     <div class="sum">
       <div class="sum-card"><b>${visitDays}</b><span>${plural(visitDays,'визит','визита','визитов')}, процедур ${inM.length}</span></div>
       <div class="sum-card"><b>${known.length ? rub(avg) : '—'}</b><span>средний чек</span></div>
@@ -2601,6 +2673,7 @@ function renderCardTab(){
       <span>Оплачено картой за ${CARD_YEAR} год</span>
       <b>${rub(total)}</b>
       <span>лимит ${rub(PAY_LIMIT)} · ${over ? `превышен на ${rub(-left)}` : `осталось ${rub(left)}`}</span>
+      <span style="display:block;margin-top:4px">налог НПД ${NPD_RATE}% к уплате: ${rub(Math.round(total * NPD_RATE / 100))}</span>
     </div>
     <div class="card-limit${over ? ' over' : ''}">
       <div class="card-limit-bar"><i style="width:${pct}%"></i></div>

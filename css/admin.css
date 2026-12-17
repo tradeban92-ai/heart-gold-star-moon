@@ -469,6 +469,16 @@
   .rv-pay.card{color:#1F4E79;background:#E4EEF8;}
   .rv-pay.cash{color:#5B4009;background:#F7EED9;}
 
+  /* доп. расходы (из таблицы expenses) */
+  .exp-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #EEF2F5;}
+  .exp-row:first-of-type{border-top:none;}
+  .exp-info{min-width:0;}
+  .exp-info b{display:block;font-size:14px;font-weight:600;}
+  .exp-info i{font-style:normal;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;}
+  .exp-x{flex:none;width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--no);
+    font-size:18px;line-height:1;cursor:pointer;}
+  .exp-x:disabled{opacity:.4;}
+
   /* процедура в истории клиента — кнопка (открывает правку визита) */
   .hist-edit{display:inline;padding:0;border:none;background:none;text-align:left;cursor:pointer;
     font:inherit;color:var(--steel-dk);text-decoration:underline;text-decoration-style:dotted;
