@@ -368,10 +368,14 @@ async function load(){
     return;
   }
   let raw;
-  try{ raw = JSON.parse(txt); }
-  catch(e){
-    showState('Сервис ответил с ошибкой', `Код ${r.status}.<br><br><small style="opacity:.7">${esc(String(txt).slice(0,160))}</small>`);
-    return;
+  // пустое тело при 200 — это «нет ожидающих записей» (цепочка в n8n может не дойти до Respond)
+  if (!String(txt || '').trim() && r.status === 200) raw = { ok:true, items: [] };
+  else {
+    try{ raw = JSON.parse(txt); }
+    catch(e){
+      showState('Сервис ответил с ошибкой', `Код ${r.status}.<br><br><small style="opacity:.7">${esc(String(txt).slice(0,160))}</small>`);
+      return;
+    }
   }
   const d = Array.isArray(raw) ? raw[0] : raw;
   if(r.status === 404 || d?.code === 404){
@@ -2481,7 +2485,11 @@ async function loadCard(force){
   CARD_LOADING = true;
   try{
     const r = await fetch(`${API}/admin-card-payments?init_data=${encodeURIComponent(initData)}&user_id=${tgUser?.id || ''}&year=${CARD_YEAR}`, { cache:'no-store' });
-    const raw = await r.json(); const d = Array.isArray(raw) ? raw[0] : raw;
+    const txt = await r.text();
+    let raw = null;
+    if (txt.trim()) raw = JSON.parse(txt);
+    else if (r.status === 200) raw = { ok:true, year: String(CARD_YEAR), items: [] };
+    const d = Array.isArray(raw) ? raw[0] : raw;
     if (!d || d.ok === false){ CARD_ERR = d?.error === 'forbidden' ? 'Доступ только для администратора.' : 'Сервис не ответил.'; CARD_DATA = null; }
     else { CARD_ERR = ''; CARD_DATA = { year: String(d.year || CARD_YEAR), items: d.items || [] }; }
   }catch(e){
