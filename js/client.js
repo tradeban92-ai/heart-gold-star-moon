@@ -143,7 +143,8 @@ function goPage(id){
   const page=document.getElementById(id);
   if(page) page.classList.add('active');
   document.querySelectorAll('.tab').forEach(t=>{
-    const moreOn = t.dataset.page==='page-more' && (id==='page-more'||id==='page-loyalty'||id==='page-care');
+    // «Ещё» подсвечиваем, когда открыты его подстраницы (запись, уход)
+    const moreOn = t.dataset.page==='page-more' && (id==='page-more'||id==='page-booking'||id==='page-care');
     t.classList.toggle('active', t.dataset.page===id || moreOn);
   });
   window.scrollTo(0,0);
@@ -283,6 +284,7 @@ function getMyLoyalty(force){
       MY_LEVEL = d.level || '';
       MY_DISCOUNT = DISCOUNT_BY_LEVEL[MY_LEVEL] || 0;
       MY_REFERRAL_CODE = d.referral_code || '';
+      MY_HISTORY = d.history || [];
       _loyaltyAt = Date.now();
       refreshPrices();
       return d;
@@ -353,6 +355,40 @@ function renderTiers(level){
 // Код приходит из loyalty API (referral_code). По ссылке t.me/Altyevabot?start=ref_<CODE>
 // новый клиент автоматически привязывается к пригласившему.
 let MY_REFERRAL_CODE = '';
+let MY_HISTORY = [];   // история визитов [{service, date, date_fmt}] — для карты лица
+
+// Маппинг названия услуги → зона лица (ключ из FACE_ZONES)
+function mapServiceToZone(service){
+  const s = String(service||'').toLowerCase();
+  if (/губ/.test(s)) return 'lips';
+  if (/носогуб/.test(s)) return 'nasolabial';
+  if (/скул/.test(s)) return 'cheeks';
+  if (/подбород/.test(s)) return 'chin';
+  if (/углы нч|челюст|jawline/.test(s)) return 'jawline';
+  if (/платизм|шея|нижняя треть/.test(s)) return 'neck';
+  if (/декольте/.test(s)) return 'decollete';
+  if (/глаз/.test(s)) return 'eyes';
+  if (/межбров/.test(s)) return 'glabella';
+  if (/лоб/.test(s)) return 'forehead';
+  return '';
+}
+// Рекомендация «повторить через N мес» по типу процедуры
+function recommendFor(service){
+  const s = String(service||'').toLowerCase();
+  if (/ботулин|ботокс|relatox|rentox|релатокс|рентокс/.test(s)) return 'повторить через 4–6 мес';
+  if (/филлер|губ|скул|подбород|носогуб|углы нч/.test(s)) return 'повторить через 6–12 мес';
+  if (/биоревитал|мезо|коллаген|коллост|бланшир/.test(s)) return 'повторить через 1–2 мес';
+  if (/чистк|пилинг/.test(s)) return 'повторить через 1–2 мес';
+  return '';
+}
+// Объём (мл) из названия услуги
+function mlFor(service){
+  const s = String(service||'');
+  const m = s.match(/(\d+(?:[.,]\d+)?)\s*мл/i);
+  if (m) return m[1] + ' мл';
+  if (/губ|скул|подбород|носогуб/.test(s.toLowerCase())) return '1 мл';
+  return '';
+}
 function shareInvite(){
   const me = window.Telegram?.WebApp?.initDataUnsafe?.user;
   const who = me?.first_name ? `${me.first_name} рекомендует` : 'Рекомендация';
@@ -466,7 +502,7 @@ async function loadLoyalty(manualPhone, force){
     renderTiers(level);
     // бонусы за подруг
     const bonus = +d.bonus || 0, invited = +d.invitedTotal || 0;
-    if (ib) ib.textContent = bonus ? `${bonus.toLocaleString('ru-RU')} ₽ на счету` : 'бонусов пока нет';
+    if (ib) ib.textContent = bonus ? `${bonus.toLocaleString('ru-RU')} ₽` : '0 ₽';
     if (inote) inote.textContent = invited
       ? `Вы привели ${invited} ${invited===1?'подругу':(invited<5?'подруги':'подруг')}, и они пришли. Бонус спишется при следующем визите.`
       : 'Бонус начисляется после того, как подруга придёт. До трёх подруг в месяц.';
@@ -543,11 +579,14 @@ function fmtP(p){ return p.toLocaleString('ru-RU')+' ₽'; }
 
 function renderFace(){
   const svg = document.getElementById('faceSvg');
+  // зоны, которые клиент уже делал (из истории визитов)
+  const doneZones = new Set((MY_HISTORY||[]).map(h => mapServiceToZone(h.service)).filter(Boolean));
   let markup = '';
   SHAPES.forEach(shape=>{
     const meta = FACE_ZONES.find(z=>z.key===shape.key);
     const on = faceActive===shape.key ? ' is-on' : '';
-    markup += `<g class="zone-g${on}" data-zone="${shape.key}" style="cursor:pointer">`;
+    const done = doneZones.has(shape.key) ? ' has-history' : '';
+    markup += `<g class="zone-g${on}${done}" data-zone="${shape.key}" style="cursor:pointer">`;
     shape.paths.forEach(d=>{
       markup += `<path class="zone-path" d="${d}"></path>`;
     });
@@ -562,6 +601,7 @@ function renderFace(){
   });
   document.querySelectorAll('.zchip').forEach(b=>{
     b.classList.toggle('on', b.dataset.zone===faceActive);
+    b.classList.toggle('done', doneZones.has(b.dataset.zone));
   });
   const hint = document.getElementById('fhint');
   const bar = document.getElementById('fmapToolbar');
@@ -570,6 +610,39 @@ function renderFace(){
     hint.textContent = zd ? (zd.n + ' · ' + zd.title) : '';
     if (bar) bar.style.display = zd ? 'flex' : 'none';
   }
+  renderFaceHistory();
+}
+
+// История процедур клиента на карте лица: что делала, когда, мл, рекомендация
+function renderFaceHistory(){
+  const box = document.getElementById('faceHistory');
+  if (!box) return;
+  const hist = (MY_HISTORY||[]).filter(h => mapServiceToZone(h.service));
+  if (!hist.length){
+    box.innerHTML = '<p class="fh-empty">Здесь появятся зоны, которые вы уже делали, и когда пора повторить.</p>';
+    return;
+  }
+  // группируем по зоне, берём последнюю процедуру каждой зоны
+  const byZone = {};
+  hist.forEach(h => {
+    const z = mapServiceToZone(h.service);
+    if (!byZone[z] || (h.date && h.date > (byZone[z].date||''))) byZone[z] = h;
+  });
+  const zones = Object.keys(byZone);
+  box.innerHTML = '<div class="fh-title">Вы уже делали</div>' + zones.map(z => {
+    const h = byZone[z];
+    const meta = FACE_ZONES.find(x => x.key === z);
+    const ml = mlFor(h.service);
+    const rec = recommendFor(h.service);
+    return `<div class="fh-item" data-zone="${z}">
+      <div class="fh-zone">${meta ? meta.title : z}</div>
+      <div class="fh-detail">${h.date_fmt || ''}${ml ? ' · ' + ml : ''}</div>
+      ${rec ? `<div class="fh-rec">${rec}</div>` : ''}
+    </div>`;
+  }).join('');
+  box.querySelectorAll('.fh-item').forEach(el => {
+    el.onclick = () => selectZone(el.dataset.zone);
+  });
 }
 
 function selectZone(key){

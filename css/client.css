@@ -301,6 +301,16 @@
   .zone-path{fill:transparent;stroke:transparent;pointer-events:none;transition:fill .15s,stroke .15s;}
   .zone-g:hover .zone-path,.zone-g.is-on .zone-path{fill:rgba(74,163,212,0.42);stroke:rgba(74,163,212,0.8);stroke-width:0.35;}
   .zone-hit{fill:transparent;stroke:transparent;stroke-width:2;cursor:pointer;}
+  .zone-g.has-history .zone-path{fill:rgba(192,57,43,0.28);stroke:rgba(192,57,43,0.7);stroke-width:0.35;}
+  .zchip.done{background:#FBE9E7;border-color:#E3B8B0;color:#A23B2C;}
+  .face-history{margin:12px 18px 0;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;}
+  .fh-title{font-family:'Cormorant Garamond',serif;font-size:18px;font-weight:600;color:var(--steel-dk);margin:0 0 10px;}
+  .fh-empty{font-size:13px;color:var(--muted);margin:0;line-height:1.45;}
+  .fh-item{padding:10px 0;border-top:1px solid #EEF2F5;cursor:pointer;}
+  .fh-item:first-of-type{border-top:none;}
+  .fh-zone{font-size:15px;font-weight:700;color:var(--ink);}
+  .fh-detail{font-size:12.5px;color:var(--muted);margin-top:2px;}
+  .fh-rec{font-size:12.5px;font-weight:600;color:#A23B2C;margin-top:3px;}
   .fempty{margin:8px 18px 16px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;}
   .fempty h3{font-family:'Cormorant Garamond',serif;font-size:20px;color:var(--steel-dk);margin:0 0 6px;}
   .fempty p{font-size:13px;color:var(--muted);margin:0;line-height:1.45;}
@@ -387,9 +397,10 @@
     padding:16px 18px;margin:14px 0 16px;}
   .invite-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;}
   .invite-head span{font-family:'Cormorant Garamond',serif;font-size:21px;font-weight:600;color:#7A5A1E;}
-  .invite-head b{font-size:14px;font-weight:700;color:#A5822F;white-space:nowrap;}
-  .invite-text{font-size:14px;line-height:1.5;color:var(--ink);margin:8px 0 0;}
-  .invite-note{font-size:12px;color:var(--muted);line-height:1.45;margin:6px 0 12px;}
+  .invite-bonus{font-size:34px;font-weight:800;color:#C0392B;line-height:1.1;margin:8px 0 2px;
+    font-variant-numeric:tabular-nums;letter-spacing:-.5px;}
+  .invite-text{font-size:12px;line-height:1.45;color:var(--muted);margin:10px 0 0;}
+  .invite-note{font-size:12.5px;color:var(--muted);line-height:1.45;margin:4px 0 12px;}
   .invite-btn{width:100%;height:48px;border:none;border-radius:12px;background:#A5822F;color:#fff;
     font:700 15px 'Manrope',sans-serif;cursor:pointer;}
 
