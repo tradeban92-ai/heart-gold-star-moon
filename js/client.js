@@ -282,6 +282,7 @@ function getMyLoyalty(force){
       _loyaltyForbidden = false;
       MY_LEVEL = d.level || '';
       MY_DISCOUNT = DISCOUNT_BY_LEVEL[MY_LEVEL] || 0;
+      MY_REFERRAL_CODE = d.referral_code || '';
       _loyaltyAt = Date.now();
       refreshPrices();
       return d;
@@ -348,15 +349,21 @@ function renderTiers(level){
     el.appendChild(d);
   });
 }
-// Приглашение подруги: готовый текст для пересылки
+// Приглашение подруги: персональная реферальная ссылка
+// Код приходит из loyalty API (referral_code). По ссылке t.me/Altyevabot?start=ref_<CODE>
+// новый клиент автоматически привязывается к пригласившему.
+let MY_REFERRAL_CODE = '';
 function shareInvite(){
   const me = window.Telegram?.WebApp?.initDataUnsafe?.user;
   const who = me?.first_name ? `${me.first_name} рекомендует` : 'Рекомендация';
+  const link = MY_REFERRAL_CODE
+    ? `https://t.me/Altyevabot?start=ref_${MY_REFERRAL_CODE}`
+    : 'https://t.me/Altyevabot';
   const text = `${who}: косметолог Екатерина Алтыева, Санкт-Петербург, Лисичанская 6.\n\n` +
-    `По моей рекомендации тебе скидка 1 000 ₽ на первый визит — скажи на приёме, что ты от меня.\n\n` +
-    `Записаться: https://dikidi.net/ru/profile/katya_1788592`;
+    `Перейди по ссылке и запишись — тебе скидка 10% на первый визит, а мне бонус на счёт. 💛\n\n` +
+    `${link}`;
   try{ track('invite_share',''); }catch(e){}
-  const url = 'https://t.me/share/url?url=' + encodeURIComponent('https://dikidi.net/ru/profile/katya_1788592') +
+  const url = 'https://t.me/share/url?url=' + encodeURIComponent(link) +
               '&text=' + encodeURIComponent(text);
   const tg = window.Telegram?.WebApp;
   if (tg?.openTelegramLink) tg.openTelegramLink(url);
@@ -461,7 +468,7 @@ async function loadLoyalty(manualPhone, force){
     const bonus = +d.bonus || 0, invited = +d.invitedTotal || 0;
     if (ib) ib.textContent = bonus ? `${bonus.toLocaleString('ru-RU')} ₽ на счету` : 'бонусов пока нет';
     if (inote) inote.textContent = invited
-      ? `Вы привели ${invited} ${invited===1?'подругу':(invited<5?'подруги':'подруг')}. Бонус спишется при следующем визите.`
+      ? `Вы привели ${invited} ${invited===1?'подругу':(invited<5?'подруги':'подруг')}, и они пришли. Бонус спишется при следующем визите.`
       : 'Бонус начисляется после того, как подруга придёт. До трёх подруг в месяц.';
     try{ renderUpcoming(d.upcoming || []); }catch(e){}
     if(d.recentServices && d.recentServices.length){
