@@ -80,6 +80,7 @@
   .lv{font-size:12px;font-weight:700;padding:3px 8px;border-radius:7px;background:#EEF2F5;color:var(--steel-dk);}
   .lv-disc{background:var(--ok-bg);color:#2F5A3D;}
   .lv-warn{background:var(--no-bg);color:var(--no);}
+  .lv-ref{background:#F3E8FD;color:#6B3FA0;}
   .cl-due{font-size:12px;font-weight:700;color:#7A5A1E;background:#F6EFDC;display:inline-block;border-radius:6px;padding:2px 7px;margin-top:5px;}
   .tag.due{color:#7A5A1E;background:#F6EFDC;border-color:transparent;}
   .mail-btn{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin-top:10px;height:46px;padding:0 14px;

@@ -109,7 +109,8 @@ function serviceSelect(duration, preset){
 
 // Откуда пришёл клиент — спрашиваем только у новых
 const SOURCES = ['По приглашению','Instagram','Рекомендация','Прямая ссылка','Визитка','Сам в боте','Другое'];
-const FRIEND_OFF = 1000;      // скидка подруге на первый визит
+const FRIEND_OFF = 1000;      // (устарело) фиксированная скидка подруге — заменена на 10%
+const FRIEND_DISC = 10;       // скидка подруге на первый визит, % (реферальная программа)
 const INVITE_LIMIT = 3;       // сколько приглашённых в месяц даёт бонус
 
 // ---- Способ оплаты визита: нал или карта ----
@@ -261,11 +262,14 @@ function paintProcPrice(row){
   if (!sel.value) { txt.innerHTML = 'выберите процедуру'; return; }
   const t = toPay(sel.value, disc);
   if (!t) { txt.innerHTML = 'нет в прайсе'; return; }
-  // скидка подруге и списание бонуса — только на первой процедуре визита
+  // скидка подруге (10% на первый визит) и списание бонуса — только на первой процедуре визита
   const first = card && card.querySelector('.proc') === row;
   let pay = t.pay, notes = [];
   if (t.disc) notes.push(`скидка ${t.disc}%`);
-  if (first && card?.dataset.ref === '1'){ pay = Math.max(0, pay - FRIEND_OFF); notes.push(`минус ${rub(FRIEND_OFF)} по приглашению`); }
+  if (first && card?.dataset.first_disc === '1'){
+    const off = Math.floor(pay * FRIEND_DISC / 100 / 10) * 10;
+    pay = Math.max(0, pay - off); notes.push(`−${FRIEND_DISC}% по приглашению`);
+  }
   if (first && +(card?.dataset.bonus || 0) > 0 && card.querySelector('.use-bonus')?.checked){
     const used = Math.min(+card.dataset.bonus, pay);
     pay -= used; notes.push(`бонус −${rub(used)}`);
@@ -1018,6 +1022,8 @@ function paintLevels(){
       if (mcb && c && c.murmansk && !mcb.dataset.preset){ mcb.checked = true; mcb.dataset.preset = '1'; }
       card.dataset.disc = (c && c.discount) || 0;
       card.dataset.bonus = (c && c.bonus) || 0;
+      card.dataset.referred = (c && c.referred) ? '1' : '0';
+      card.dataset.first_disc = (c && c.first_visit_discount) ? '1' : '0';
       const bb = card.querySelector('.bonusbox');
       if (bb && c && c.bonus > 0){
         bb.innerHTML = `<label class="chk"><input type="checkbox" class="use-bonus" checked> Списать бонус ${rub(c.bonus)}</label>`;
@@ -1031,6 +1037,8 @@ function paintLevels(){
     else if (c.visits_count)  t = `<span class="lv">${c.visits_count} ${plural(c.visits_count,'визит','визита','визитов')} · без скидки</span>`;
     else                      t = `<span class="lv">первый визит</span>`;
     if (c.no_shows)           t += `<span class="lv lv-warn">неявок ранее: ${c.no_shows}</span>`;
+    if (c.first_visit_discount) t += `<span class="lv lv-ref">реферальная · скидка 10% на первый визит</span>`;
+    else if (c.referred)        t += `<span class="lv lv-ref">реферальная</span>`;
     el.innerHTML = t;
   });
   repaintProcPrices();
