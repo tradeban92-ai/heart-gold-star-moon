@@ -109,9 +109,7 @@ function serviceSelect(duration, preset){
 
 // Откуда пришёл клиент — спрашиваем только у новых
 const SOURCES = ['По приглашению','Instagram','Рекомендация','Прямая ссылка','Визитка','Сам в боте','Другое'];
-const FRIEND_OFF = 1000;      // (устарело) фиксированная скидка подруге — заменена на 10%
 const FRIEND_DISC = 10;       // скидка подруге на первый визит, % (реферальная программа)
-const INVITE_LIMIT = 3;       // сколько приглашённых в месяц даёт бонус
 
 // ---- Способ оплаты визита: нал или карта ----
 // Для налоговой лимит по карте — 2 400 000 ₽ за календарный год (см. вкладку «Карта»).
@@ -170,7 +168,7 @@ async function postReferral(body){
     return (d && d.ok) ? d : null;
   }catch(e){ return null; }
 }
-// по карточкам: кому начислить за подругу и у кого списать бонус
+// по карточкам: у кого списать бонус (начисление теперь автоматическое — через триггер в БД)
 function readBonusActions(){
   const out = { accrue: [], spend: [] };
   document.querySelectorAll('.card[data-row], [data-walk]').forEach(card => {
@@ -186,13 +184,6 @@ function readBonusActions(){
       const t = toPay(pr.service, disc); if (t) sum += t.pay;
     });
     const phone = card.dataset.p || String(card.querySelector('.w-phone')?.value || '').replace(/\D/g,'');
-    if (card.dataset.inviter){
-      const [invPhone, invName] = card.dataset.inviter.split('|');
-      out.accrue.push({ phone: invPhone, inviter_name: invName,
-        friend_phone: phone,
-        friend_name: (card.querySelector('.name')?.textContent || card.querySelector('.w-name')?.value || '').trim(),
-        visit_sum: Math.max(0, sum - FRIEND_OFF) });
-    }
     const bonus = +(card.dataset.bonus || 0);
     if (bonus > 0 && card.querySelector('.use-bonus')?.checked && phone)
       out.spend.push({ phone, amount: Math.min(bonus, sum) });
@@ -204,12 +195,6 @@ function sourceBox(){
   return `<div class="srcbox">
     <label class="f">Откуда пришёл клиент?</label>
     <div class="src-chips">${SOURCES.map(s => `<button type="button" class="src-chip" data-src="${esc(s)}">${esc(s)}</button>`).join('')}</div>
-    <div class="invbox hidden">
-      <label class="f">Кто привёл</label>
-      <input class="inv-find" type="search" placeholder="имя или телефон" autocomplete="off">
-      <div class="inv-hits"></div>
-      <div class="inv-picked hidden"></div>
-    </div>
   </div>`;
 }
 function wireSource(host, onChange){
@@ -217,21 +202,8 @@ function wireSource(host, onChange){
     const on = b.classList.contains('on');
     host.querySelectorAll('.src-chip').forEach(x => x.classList.remove('on'));
     if (!on) b.classList.add('on');
-    // «По приглашению» — показываем поиск того, кто привёл
-    const box = host.querySelector('.invbox');
-    const byInvite = !on && b.dataset.src === 'По приглашению';
-    if (box){
-      box.classList.toggle('hidden', !byInvite);
-      if (!byInvite){
-        const card = host.closest('[data-disc]');
-        if (card){ delete card.dataset.inviter; card.dataset.ref = '0'; }
-        box.querySelector('.inv-picked').classList.add('hidden');
-        repaintProcPrices();
-      }
-    }
     onChange();
   });
-  wireInviter(host);
 }
 const readSource = host => host?.querySelector('.src-chip.on')?.dataset.src || '';
 
@@ -310,36 +282,7 @@ function addProc(host, duration, onChange, preset){
   wireProc(host.lastElementChild, onChange);
   onChange();
 }
-// Поиск того, кто привёл: по имени или телефону среди клиентов
-function wireInviter(host){
-  const box = host.querySelector('.invbox'); if (!box) return;
-  const card = host.closest('[data-disc]') || host;
-  const find = box.querySelector('.inv-find'), hits = box.querySelector('.inv-hits'), picked = box.querySelector('.inv-picked');
-  find.addEventListener('input', () => {
-    const q = find.value.trim().toLowerCase(), qd = q.replace(/\D/g,'');
-    if (q.length < 2){ hits.innerHTML = ''; return; }
-    const list = (CLIENTS || []).filter(c => !c.archived && c.phone &&
-        ((qd.length >= 3 && String(c.phone).includes(qd)) || shownName(c).toLowerCase().includes(q)))
-      .slice(0, 6);
-    hits.innerHTML = list.map(c => {
-      const over = c.invited_month >= INVITE_LIMIT;
-      return `<button type="button" class="inv-hit" data-ph="${esc(c.phone)}" data-nm="${esc(shownName(c))}"${over ? ' disabled' : ''}>
-        ${esc(shownName(c))}<i>${c.invited_month ? `привела ${c.invited_month} в этом месяце` : 'ещё никого не приводила'}${
-        over ? ' · лимит' : ''}</i></button>`;
-    }).join('') || '<p class="sh-note" style="margin:6px 2px">Никого не нашлось</p>';
-    hits.querySelectorAll('.inv-hit').forEach(b => b.onclick = () => {
-      card.dataset.inviter = b.dataset.ph + '|' + b.dataset.nm;
-      card.dataset.ref = '1';
-      picked.innerHTML = `Привела <b>${esc(b.dataset.nm)}</b> · подруге минус ${rub(FRIEND_OFF)} <button type="button" class="inv-x">×</button>`;
-      picked.classList.remove('hidden'); hits.innerHTML = ''; find.value = '';
-      picked.querySelector('.inv-x').onclick = () => {
-        delete card.dataset.inviter; card.dataset.ref = '0';
-        picked.classList.add('hidden'); repaintProcPrices(); updateCount();
-      };
-      repaintProcPrices(); updateCount();
-    });
-  });
-}
+// (ручной поиск «кто привёл» удалён — начисление бонуса теперь автоматическое через триггер в БД)
 
 // что выбрано: [{service, price}] — price null значит «по прайсу»
 function readProcs(host){
