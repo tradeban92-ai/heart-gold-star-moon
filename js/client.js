@@ -287,6 +287,8 @@ function getMyLoyalty(force){
       MY_HISTORY = d.history || [];
       _loyaltyAt = Date.now();
       refreshPrices();
+      // Перерисовываем карту «История посещений», когда пришла история визитов
+      try { if (typeof renderFace === 'function') renderFace(); } catch(e){}
       return d;
     })
     .catch(() => { _loyaltyPromise = null; return null; });
@@ -372,14 +374,41 @@ function mapServiceToZone(service){
   if (/лоб/.test(s)) return 'forehead';
   return '';
 }
-// Рекомендация «повторить через N мес» по типу процедуры
-function recommendFor(service){
+// Рекомендованный интервал повтора [min, max] в месяцах по типу процедуры
+function repeatIntervalFor(service){
   const s = String(service||'').toLowerCase();
-  if (/ботулин|ботокс|relatox|rentox|релатокс|рентокс/.test(s)) return 'повторить через 4–6 мес';
-  if (/филлер|губ|скул|подбород|носогуб|углы нч/.test(s)) return 'повторить через 6–12 мес';
-  if (/биоревитал|мезо|коллаген|коллост|бланшир/.test(s)) return 'повторить через 1–2 мес';
-  if (/чистк|пилинг/.test(s)) return 'повторить через 1–2 мес';
-  return '';
+  if (/ботулин|ботокс|relatox|rentox|релатокс|рентокс|диспорт|ксеомин/.test(s)) return [4,6];
+  if (/филлер|губ|скул|подбород|носогуб|углы нч|контур|бланшир|белатеро|tesoro|stylage|eptg/.test(s)) return [6,12];
+  if (/биоревитал|мезо|коллаген|коллост|пент|реви|мезовартон|мезоксантин|коллост/.test(s)) return [1,2];
+  if (/чистк|пилинг/.test(s)) return [1,2];
+  if (/липолити/.test(s)) return [1,3];
+  return null;
+}
+// Сколько целых месяцев прошло с даты визита (ISO YYYY-MM-DD)
+function monthsSince(iso){
+  if(!iso) return null;
+  const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if(!m) return null;
+  const d = new Date(+m[1], +m[2]-1, +m[3]);
+  const now = new Date();
+  let months = (now.getFullYear()-d.getFullYear())*12 + (now.getMonth()-d.getMonth());
+  if (now.getDate() < d.getDate()) months--;
+  return Math.max(0, months);
+}
+// Динамическая рекомендация «повторить через N–M мес»: скользит от даты визита,
+// чтобы клиент каждый день видел, когда пора вернуться.
+function recommendFor(service, iso){
+  const rng = repeatIntervalFor(service);
+  if(!rng) return null;
+  const elapsed = monthsSince(iso);
+  if (elapsed === null) return { text: `Повторить через ${rng[0]}–${rng[1]} мес`, overdue:false };
+  const lo = rng[0] - elapsed;
+  const hi = rng[1] - elapsed;
+  if (hi <= 0) return { text: 'Пора повторить', overdue:true };
+  const a = Math.max(1, Math.ceil(lo));
+  const b = Math.max(1, Math.ceil(hi));
+  if (a === b) return { text: `Повторить через ${a} мес`, overdue:false };
+  return { text: `Повторить через ${a}–${b} мес`, overdue:false };
 }
 // Объём (мл) из названия услуги
 function mlFor(service){
@@ -503,6 +532,11 @@ async function loadLoyalty(manualPhone, force){
     // бонусы за подруг
     const bonus = +d.bonus || 0, invited = +d.invitedTotal || 0;
     if (ib) ib.textContent = bonus ? `${bonus.toLocaleString('ru-RU')} ₽` : '0 ₽';
+    // крупный бонус наверху личного кабинета
+    const btv = document.getElementById('bonusTopVal');
+    if (btv) btv.textContent = bonus ? `${bonus.toLocaleString('ru-RU')} ₽` : '0 ₽';
+    const bth = document.getElementById('bonusHero');
+    if (bth) bth.classList.toggle('has-bonus', bonus > 0);
     if (inote) inote.textContent = invited
       ? `Вы привели ${invited} ${invited===1?'подругу':(invited<5?'подруги':'подруг')}, и они пришли. Бонус спишется при следующем визите.`
       : 'Бонус начисляется после того, как подруга придёт. До трёх подруг в месяц.';
@@ -599,21 +633,28 @@ function renderFace(){
   svg.querySelectorAll('[data-zone]').forEach(el=>{
     el.addEventListener('click', ()=>selectZone(el.getAttribute('data-zone')));
   });
-  document.querySelectorAll('.zchip').forEach(b=>{
-    b.classList.toggle('on', b.dataset.zone===faceActive);
-    b.classList.toggle('done', doneZones.has(b.dataset.zone));
-  });
   const hint = document.getElementById('fhint');
   const bar = document.getElementById('fmapToolbar');
   if (hint) {
     const zd = FACE_ZONES.find(z=>z.key===faceActive);
-    hint.textContent = zd ? (zd.n + ' · ' + zd.title) : '';
+    hint.textContent = zd ? zd.title : '';
     if (bar) bar.style.display = zd ? 'flex' : 'none';
   }
   renderFaceHistory();
 }
 
-// История процедур клиента на карте лица: что делала, когда, мл, рекомендация
+// История процедур клиента на карте лица: что делала, когда, мл, рекомендация + кнопки записи
+const DIKIDI_BOOK_URL = 'https://dikidi.net/ru/profile/katya_1788592';
+const BOT_LINK_FACE = 'https://t.me/Altyevabot';
+
+function openDikidi(){ const tg=window.Telegram?.WebApp; if(tg?.openTelegramLink) tg.openTelegramLink(DIKIDI_BOOK_URL); else window.open(DIKIDI_BOOK_URL,'_blank'); }
+function openKatyaChat(){
+  const tg=window.Telegram?.WebApp;
+  if(tg?.openTelegramLink) tg.openTelegramLink(BOT_LINK_FACE);
+  else if(tg?.close){ window.open(BOT_LINK_FACE,'_blank'); tg.close(); }
+  else window.open(BOT_LINK_FACE,'_blank');
+}
+
 function renderFaceHistory(){
   const box = document.getElementById('faceHistory');
   if (!box) return;
@@ -633,80 +674,44 @@ function renderFaceHistory(){
     const h = byZone[z];
     const meta = FACE_ZONES.find(x => x.key === z);
     const ml = mlFor(h.service);
-    const rec = recommendFor(h.service);
+    const rec = recommendFor(h.service, h.date);
+    const recHtml = rec
+      ? `<div class="fh-rec${rec.overdue?' overdue':''}">${rec.text}</div>`
+      : '';
     return `<div class="fh-item" data-zone="${z}">
       <div class="fh-zone">${meta ? meta.title : z}</div>
       <div class="fh-detail">${h.date_fmt || ''}${ml ? ' · ' + ml : ''}</div>
-      ${rec ? `<div class="fh-rec">${rec}</div>` : ''}
+      ${recHtml}
+      <div class="fh-actions">
+        <button type="button" class="fh-book" data-z="${z}">Записаться</button>
+        <button type="button" class="fh-write" data-z="${z}">Написать Кате</button>
+      </div>
     </div>`;
   }).join('');
   box.querySelectorAll('.fh-item').forEach(el => {
     el.onclick = () => selectZone(el.dataset.zone);
   });
+  box.querySelectorAll('.fh-book').forEach(b => {
+    b.onclick = (e) => { e.stopPropagation(); track('book_click_face','история · '+(b.dataset.z)); openDikidi(); };
+  });
+  box.querySelectorAll('.fh-write').forEach(b => {
+    b.onclick = (e) => { e.stopPropagation(); openKatyaChat(); };
+  });
 }
 
 function selectZone(key){
-  const e=document.getElementById('fempty'); if(e) e.style.display='none';
   faceActive = key;
-  document.getElementById('fdetail').innerHTML = '';
-  const zd = FACE_ZONES.find(z=>z.key===key);
-  const box = document.getElementById('fpanel');
-  box.style.display = 'block';
-  box.innerHTML = `<h3 class="fpanel-title">${zd.title}</h3><p style="font-size:13px;color:var(--muted);margin:0 0 12px;">${zd.hint}</p>`;
-  zd.items.forEach(it=>{
-    const d=document.createElement('div'); d.className='fopt';
-    d.innerHTML=`<div><div class="fopt-name">${it.name}</div><div class="fopt-sub">${it.drug}</div></div><button class="fopt-btn">Подробнее</button>`;
-    d.querySelector('.fopt-btn').onclick=()=>fShowDetail(zd.title,it);
-    box.appendChild(d);
+  // подсвечиваем зону и даём подсказку; список «Вы уже делали» — ниже
+  document.querySelectorAll('.fh-item').forEach(el => {
+    el.classList.toggle('selected', el.dataset.zone === key);
   });
   renderFace();
-}
-
-function fShowDetail(zoneTitle,it){
-  const det=document.getElementById('fdetail');
-  const box=document.getElementById('fpanel');
-  if(box) box.style.display='none';
-  det.innerHTML=`
-    <button class="fback" type="button" id="fBackBtn">← Назад к вариантам</button>
-    <div class="fdetail-card">
-      <div class="fdetail-zone">${zoneTitle}</div>
-      <h3 class="fdetail-name">${it.name}</h3>
-      <div class="fdetail-drug">${it.drug}</div>
-      <div class="fdetail-price" data-base="${it.price}">${priceHTML(it.price)}</div>
-      <p class="fdetail-desc">${it.desc}</p>
-      <a class="fdetail-book" href="${it.url}" target="_blank" onclick="track('book_click_face','${zoneTitle} · ${it.drug||''}')">Записаться</a>
-    </div>`;
-  document.getElementById('fBackBtn').onclick=()=>{
-    det.innerHTML='';
-    if(box) box.style.display='block';
-    box && box.scrollIntoView({behavior:'smooth', block:'nearest'});
-  };
-  requestAnimationFrame(()=>{
-    det.scrollIntoView({behavior:'smooth', block:'start'});
-  });
+  const item = document.querySelector(`.fh-item[data-zone="${key}"]`);
+  if (item) item.scrollIntoView({behavior:'smooth', block:'nearest'});
 }
 
 function initFaceMap(){
-  const chips=document.getElementById('zoneChips');
-  chips.innerHTML='';
-  FACE_ZONES.forEach(z=>{
-    const b=document.createElement('button');
-    b.type='button';
-    b.className='zchip';
-    b.dataset.zone=z.key;
-    b.setAttribute('aria-label', z.title);
-    b.innerHTML=`<b>${z.n}</b>`;
-    b.onclick=()=>selectZone(z.key);
-    chips.appendChild(b);
-  });
   renderFace();
-  if (!document.getElementById('fempty')) {
-    const empty=document.createElement('div');
-    empty.className='fempty';
-    empty.id='fempty';
-    empty.innerHTML='<h3>Выберите зону</h3><p>Нажмите пунктир на фото или номер — откроются процедуры для этой области.</p>';
-    document.getElementById('fpanel').insertAdjacentElement('beforebegin', empty);
-  }
 }
 
 initFaceMap();
