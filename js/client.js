@@ -499,9 +499,8 @@ async function loadLoyalty(manualPhone, force){
   const lv=document.getElementById('loyLevel'), nm=document.getElementById('loyName'),
     vs=document.getElementById('loyVisits'), dc=document.getElementById('loyDiscount'),
     pr=document.getElementById('loyProgress'), fl=document.getElementById('loyFill'),
-    ib=document.getElementById('inviteBonus'), inote=document.getElementById('inviteNote'),
-    lt=document.getElementById('loyLast'), hw=document.getElementById('historyWrap'),
-    hl=document.getElementById('historyList'), note=document.getElementById('loyNote');
+    inote=document.getElementById('inviteNote'),
+    lt=document.getElementById('loyLast'), note=document.getElementById('loyNote');
   let url;
   if(manualPhone){ url=`${LOYALTY_API}?phone=${encodeURIComponent(manualPhone)}&init_data=${encodeURIComponent(INIT_DATA)}`; }
   else{
@@ -531,7 +530,6 @@ async function loadLoyalty(manualPhone, force){
     renderTiers(level);
     // бонусы за подруг
     const bonus = +d.bonus || 0, invited = +d.invitedTotal || 0;
-    if (ib) ib.textContent = bonus ? `${bonus.toLocaleString('ru-RU')} ₽` : '0 ₽';
     // крупный бонус наверху личного кабинета
     const btv = document.getElementById('bonusTopVal');
     if (btv) btv.textContent = bonus ? `${bonus.toLocaleString('ru-RU')} ₽` : '0 ₽';
@@ -541,17 +539,6 @@ async function loadLoyalty(manualPhone, force){
       ? `Вы привели ${invited} ${invited===1?'подругу':(invited<5?'подруги':'подруг')}, и они пришли. Бонус спишется при следующем визите.`
       : 'Бонус начисляется после того, как подруга придёт. До трёх подруг в месяц.';
     try{ renderUpcoming(d.upcoming || []); }catch(e){}
-    if(d.recentServices && d.recentServices.length){
-      hw.style.display='block'; hl.innerHTML='';
-      d.recentServices.forEach(v=>{
-        const svc = typeof v==='string' ? v : (v.service||'');
-        const date = typeof v==='object' ? (v.date||'') : '';
-        const it=document.createElement('div'); it.className='history-item';
-        it.innerHTML=`<div class="history-service">${svc}</div>${date?`<div class="history-date">${date}</div>`:''}`;
-        hl.appendChild(it);
-      });
-      note.textContent='';
-    } else { hw.style.display='none'; note.textContent='Ждём вашего первого визита — тогда здесь появится история.'; }
   }catch(e){
     _loyaltyPromise = null;                                  // дадим шанс повторить при следующем заходе
     setLoyaltyLoading(false);
@@ -647,14 +634,20 @@ function renderFace(){
 const DIKIDI_BOOK_URL = 'https://dikidi.net/ru/profile/katya_1788592';
 const BOT_LINK_FACE = 'https://t.me/Altyevabot';
 
-function openDikidi(){ const tg=window.Telegram?.WebApp; if(tg?.openTelegramLink) tg.openTelegramLink(DIKIDI_BOOK_URL); else window.open(DIKIDI_BOOK_URL,'_blank'); }
+function openDikidi(){
+  const tg=window.Telegram?.WebApp;
+  if (tg?.openLink) { tg.openLink(DIKIDI_BOOK_URL); return; }
+  window.open(DIKIDI_BOOK_URL,'_blank');
+}
 function openKatyaChat(){
   const tg=window.Telegram?.WebApp;
-  if(tg?.openTelegramLink) tg.openTelegramLink(BOT_LINK_FACE);
-  else if(tg?.close){ window.open(BOT_LINK_FACE,'_blank'); tg.close(); }
-  else window.open(BOT_LINK_FACE,'_blank');
+  if (tg?.openTelegramLink) { tg.openTelegramLink(BOT_LINK_FACE); return; }
+  if (tg?.openLink) { tg.openLink(BOT_LINK_FACE); return; }
+  window.open(BOT_LINK_FACE,'_blank');
 }
 
+// Показываем последнюю процедуру по каждой зоне (по умолчанию) или всю историю
+let _showAllHistory = false;
 function renderFaceHistory(){
   const box = document.getElementById('faceHistory');
   if (!box) return;
@@ -663,15 +656,24 @@ function renderFaceHistory(){
     box.innerHTML = '<p class="fh-empty">Здесь появятся зоны, которые вы уже делали, и когда пора повторить.</p>';
     return;
   }
-  // группируем по зоне, берём последнюю процедуру каждой зоны
-  const byZone = {};
-  hist.forEach(h => {
+  // Сортируем по дате: свежие сверху
+  const sorted = hist.slice().sort((a,b) => ((b.date||'')>(a.date||'')?1:-1));
+  let items;
+  if (_showAllHistory){
+    // вся история: каждая процедура отдельно, без группировки по зоне
+    items = sorted.filter(h => mapServiceToZone(h.service));
+  } else {
+    // по зоне: последняя процедура каждой зоны
+    const byZone = {};
+    hist.forEach(h => {
+      const z = mapServiceToZone(h.service);
+      if (!byZone[z] || (h.date && h.date > (byZone[z].date||''))) byZone[z] = h;
+    });
+    const zones = Object.keys(byZone);
+    items = zones.map(z => byZone[z]);
+  }
+  const itemHtml = items.map(h => {
     const z = mapServiceToZone(h.service);
-    if (!byZone[z] || (h.date && h.date > (byZone[z].date||''))) byZone[z] = h;
-  });
-  const zones = Object.keys(byZone);
-  box.innerHTML = '<div class="fh-title">Вы уже делали</div>' + zones.map(z => {
-    const h = byZone[z];
     const meta = FACE_ZONES.find(x => x.key === z);
     const ml = mlFor(h.service);
     const rec = recommendFor(h.service, h.date);
@@ -679,7 +681,7 @@ function renderFaceHistory(){
       ? `<div class="fh-rec${rec.overdue?' overdue':''}">${rec.text}</div>`
       : '';
     return `<div class="fh-item" data-zone="${z}">
-      <div class="fh-zone">${meta ? meta.title : z}</div>
+      <div class="fh-zone">${_showAllHistory ? (h.service||'') : (meta ? meta.title : z)}</div>
       <div class="fh-detail">${h.date_fmt || ''}${ml ? ' · ' + ml : ''}</div>
       ${recHtml}
       <div class="fh-actions">
@@ -688,6 +690,9 @@ function renderFaceHistory(){
       </div>
     </div>`;
   }).join('');
+  box.innerHTML = '<div class="fh-title">' + (_showAllHistory ? 'Вся история' : 'Вы уже делали') + '</div>'
+    + itemHtml
+    + `<button type="button" class="fh-all-btn" id="fhAllBtn">${_showAllHistory ? '← Свернуть' : 'Вся история'}</button>`;
   box.querySelectorAll('.fh-item').forEach(el => {
     el.onclick = () => selectZone(el.dataset.zone);
   });
@@ -697,6 +702,8 @@ function renderFaceHistory(){
   box.querySelectorAll('.fh-write').forEach(b => {
     b.onclick = (e) => { e.stopPropagation(); openKatyaChat(); };
   });
+  const allBtn = document.getElementById('fhAllBtn');
+  if (allBtn) allBtn.onclick = () => { _showAllHistory = !_showAllHistory; renderFaceHistory(); };
 }
 
 function selectZone(key){
