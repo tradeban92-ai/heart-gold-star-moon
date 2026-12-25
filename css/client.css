@@ -204,6 +204,28 @@
   .loyalty-fill { height:100%; width:0%; background:var(--gold); border-radius:100px; transition:width .5s; }
   .loyalty-last { position:relative; font-size:12px; color:var(--muted); margin-top:14px; }
 
+/* Бонус на счёте — крупный яркий блок в самом верху личного кабинета */
+  .bonus-hero {
+    margin-bottom: 16px;
+    border-radius: 18px;
+    padding: 22px 22px;
+    background: linear-gradient(135deg, #15803D 0%, #059669 55%, #0EA5E9 100%);
+    color: #fff;
+    box-shadow: 0 10px 24px rgba(5,150,105,0.28);
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .bonus-hero::after {
+    content:''; position:absolute; inset:0;
+    background: radial-gradient(circle at 85% 10%, rgba(255,255,255,0.28), transparent 55%);
+    pointer-events: none;
+  }
+  .bonus-hero-label { font-size:12px; letter-spacing:0.12em; text-transform:uppercase; color:rgba(255,255,255,0.85); font-weight:700; margin:0 0 6px; position:relative; }
+  .bonus-hero-value { font-size:44px; font-weight:800; line-height:1; letter-spacing:-1px; margin:0 0 8px; position:relative; font-variant-numeric:tabular-nums; text-shadow:0 2px 8px rgba(0,0,0,0.18); }
+  .bonus-hero-sub { font-size:12.5px; color:rgba(255,255,255,0.85); margin:0; position:relative; }
+  .bonus-hero:not(.has-bonus) .bonus-hero-value { opacity:0.85; }
+
   .tiers { margin-bottom:16px; border:1px solid var(--line); border-radius:14px; overflow:hidden; }
   .tier { display:flex; justify-content:space-between; align-items:center; padding:13px 16px; font-size:13.5px; border-bottom:1px solid var(--line); }
   .tier:last-child { border-bottom:none; }
@@ -301,16 +323,21 @@
   .zone-path{fill:transparent;stroke:transparent;pointer-events:none;transition:fill .15s,stroke .15s;}
   .zone-g:hover .zone-path,.zone-g.is-on .zone-path{fill:rgba(74,163,212,0.42);stroke:rgba(74,163,212,0.8);stroke-width:0.35;}
   .zone-hit{fill:transparent;stroke:transparent;stroke-width:2;cursor:pointer;}
-  .zone-g.has-history .zone-path{fill:rgba(192,57,43,0.28);stroke:rgba(192,57,43,0.7);stroke-width:0.35;}
-  .zchip.done{background:#FBE9E7;border-color:#E3B8B0;color:#A23B2C;}
+  /* Зоны, которые клиент уже делал, подсвечиваем тем же синим, что выбрана (красный убран) */
+  .zone-g.has-history .zone-path{fill:rgba(74,163,212,0.35);stroke:rgba(74,163,212,0.65);stroke-width:0.35;}
   .face-history{margin:12px 18px 0;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;}
   .fh-title{font-family:'Cormorant Garamond',serif;font-size:18px;font-weight:600;color:var(--steel-dk);margin:0 0 10px;}
   .fh-empty{font-size:13px;color:var(--muted);margin:0;line-height:1.45;}
-  .fh-item{padding:10px 0;border-top:1px solid #EEF2F5;cursor:pointer;}
+  .fh-item{padding:12px 0;border-top:1px solid #EEF2F5;cursor:pointer;}
   .fh-item:first-of-type{border-top:none;}
+  .fh-item.selected{background:rgba(74,163,212,0.06);margin:0 -10px;padding-left:10px;padding-right:10px;border-radius:10px;}
   .fh-zone{font-size:15px;font-weight:700;color:var(--ink);}
   .fh-detail{font-size:12.5px;color:var(--muted);margin-top:2px;}
-  .fh-rec{font-size:12.5px;font-weight:600;color:#A23B2C;margin-top:3px;}
+  .fh-rec{font-size:13px;font-weight:700;color:var(--steel-dk);margin-top:6px;}
+  .fh-rec.overdue{color:#B08D3C;}
+  .fh-actions{display:flex;gap:8px;margin-top:10px;}
+  .fh-book{flex:1;padding:10px 12px;border:none;border-radius:10px;background:var(--steel-dk);color:#fff;font:700 13px 'Manrope',sans-serif;cursor:pointer;}
+  .fh-write{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--steel-dk);font:600 13px 'Manrope',sans-serif;cursor:pointer;}
   .fempty{margin:8px 18px 16px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;}
   .fempty h3{font-family:'Cormorant Garamond',serif;font-size:20px;color:var(--steel-dk);margin:0 0 6px;}
   .fempty p{font-size:13px;color:var(--muted);margin:0;line-height:1.45;}
