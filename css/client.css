@@ -209,9 +209,9 @@
     margin-bottom: 16px;
     border-radius: 18px;
     padding: 22px 22px;
-    background: linear-gradient(135deg, #15803D 0%, #059669 55%, #0EA5E9 100%);
+    background: linear-gradient(135deg, #34A05F 0%, #22B57A 55%, #3BB9A7 100%);
     color: #fff;
-    box-shadow: 0 10px 24px rgba(5,150,105,0.28);
+    box-shadow: 0 10px 24px rgba(34,181,122,0.28);
     text-align: center;
     position: relative;
     overflow: hidden;
@@ -338,6 +338,7 @@
   .fh-actions{display:flex;gap:8px;margin-top:10px;}
   .fh-book{flex:1;padding:10px 12px;border:none;border-radius:10px;background:var(--steel-dk);color:#fff;font:700 13px 'Manrope',sans-serif;cursor:pointer;}
   .fh-write{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--steel-dk);font:600 13px 'Manrope',sans-serif;cursor:pointer;}
+  .fh-all-btn{display:block;margin:14px auto 0;padding:7px 16px;border:1px solid var(--line);border-radius:100px;background:#F2F5F8;color:var(--steel-dk);font:600 12.5px 'Manrope',sans-serif;cursor:pointer;}
   .fempty{margin:8px 18px 16px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;}
   .fempty h3{font-family:'Cormorant Garamond',serif;font-size:20px;color:var(--steel-dk);margin:0 0 6px;}
   .fempty p{font-size:13px;color:var(--muted);margin:0;line-height:1.45;}
